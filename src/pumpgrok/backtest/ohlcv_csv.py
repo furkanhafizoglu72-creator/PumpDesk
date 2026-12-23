@@ -134,7 +134,7 @@ def read_binance_klines_csv(
 def _read_binance_handle(handle: TextIO, interval_seconds: int) -> OhlcvDataset:
     reader = csv.reader(handle)
     normalized = StringIO()
-    writer = csv.writer(normalized, lineterminator="\\n")
+    writer = csv.writer(normalized, lineterminator="\n")
     writer.writerow(_REQUIRED_COLUMNS)
     found = False
     for row_number, row in enumerate(reader, start=1):
