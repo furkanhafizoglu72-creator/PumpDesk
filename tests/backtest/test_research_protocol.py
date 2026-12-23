@@ -17,7 +17,7 @@ def make_candles(count: int = 20) -> list[OhlcvCandle]:
     return [
         OhlcvCandle(
             start + index * 60_000,
-            Decimal("100"), Decimal("100"), Decimal("100"),
+            Decimal(100 + index), Decimal(100 + index), Decimal(100 + index),
             Decimal(100 + index), Decimal("1"),
         )
         for index in range(count)
@@ -54,7 +54,7 @@ def test_buy_and_hold_uses_same_backtest_cost_model() -> None:
     )
     assert len(result.trades) == 1
     assert result.trades[0].entry_timestamp_ms == data[1].timestamp_ms
-    assert result.final_equity == Decimal("10200")
+    assert result.final_equity == Decimal("10000") * Decimal("102") / Decimal("101")
 
 
 def test_doubled_cost_stress_is_not_better_than_base() -> None:
