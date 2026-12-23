@@ -35,7 +35,8 @@ def test_archive_url_rejects_path_injection() -> None:
 
 def test_checksum_parser_accepts_binance_sidecar_format() -> None:
     digest = hashlib.sha256(b"archive").hexdigest()
-    assert expected_sha256(f"{digest}  BTCUSDT-1h-2024-03.zip", "BTCUSDT-1h-2024-03.zip") == digest
+    checksum = f"{digest}  BTCUSDT-1h-2024-03.zip"
+    assert expected_sha256(checksum, "BTCUSDT-1h-2024-03.zip") == digest
 
 
 def test_checksum_parser_rejects_missing_filename() -> None:
@@ -55,7 +56,10 @@ def test_download_archive_verifies_and_atomically_extracts(tmp_path: Path, monke
     payload = b"1735689600000,100,105,99,103,1,1735693199999,1,1,1,1,0\n"
     archive = _zip_bytes(filename.removesuffix(".zip") + ".csv", payload)
     digest = hashlib.sha256(archive).hexdigest()
-    monkeypatch.setattr(downloader, "fetch_bytes", lambda url: archive if url.endswith(".zip") else f"{digest}  {filename}\n".encode())
+    def fake_fetch(url: str) -> bytes:
+        return archive if url.endswith(".zip") else f"{digest}  {filename}\n".encode()
+
+    monkeypatch.setattr(downloader, "fetch_bytes", fake_fetch)
 
     extracted = downloader.download_archive("BTCUSDT", "1h", "2024-03", tmp_path)
 
