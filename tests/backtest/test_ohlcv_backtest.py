@@ -143,8 +143,8 @@ def test_holdout_rejects_gaps_before_fitting() -> None:
     from pumpgrok.backtest.ohlcv_backtest import run_ohlcv_holdout_backtest
 
     data = candles(["100", "101", "102", "103", "104", "105"])
-    data[3] = OhlcvCandle(data[3].timestamp_ms + 60_000, data[3].open, data[3].high,
-                          data[3].low, data[3].close, data[3].volume)
+    data[3:] = [OhlcvCandle(c.timestamp_ms + 60_000, c.open, c.high, c.low, c.close, c.volume)
+                for c in data[3:]]
     fitted = False
 
     def fit(train):
