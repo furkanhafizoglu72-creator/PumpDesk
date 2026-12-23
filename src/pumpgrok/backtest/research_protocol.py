@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from pumpgrok.backtest.ohlcv_backtest import (
     OhlcvBacktestConfig,
     OhlcvBacktestResult,
+    Signal,
     run_ohlcv_backtest,
 )
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle
@@ -67,7 +68,7 @@ class CostStressResult:
 
 def run_cost_stress(
     candles: Sequence[OhlcvCandle],
-    signal,
+    signal: Signal,
     *,
     config: OhlcvBacktestConfig,
     interval_ms: int | None = None,
