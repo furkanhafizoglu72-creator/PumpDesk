@@ -176,10 +176,16 @@ def run_ohlcv_backtest(
         raise ValueError("initial_history must end before the first execution candle")
     if any(right.timestamp_ms <= left.timestamp_ms for left, right in zip(initial_history, initial_history[1:])):
         raise ValueError("initial_history must be strictly chronological")
-    if initial_history and interval_ms is not None and (
-        candles[0].timestamp_ms - initial_history[-1].timestamp_ms != interval_ms
-    ):
-        raise ValueError("initial_history is not contiguous with execution candles")
+    if interval_ms is not None:
+        if any(
+            right.timestamp_ms - left.timestamp_ms != interval_ms
+            for left, right in zip(initial_history, initial_history[1:])
+        ):
+            raise ValueError("initial_history contains missing intervals")
+        if initial_history and (
+            candles[0].timestamp_ms - initial_history[-1].timestamp_ms != interval_ms
+        ):
+            raise ValueError("initial_history is not contiguous with execution candles")
 
     cash = settings.initial_cash
     quantity = _ZERO
