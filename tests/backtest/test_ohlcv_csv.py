@@ -78,4 +78,4 @@ def test_rejects_binance_rows_with_wrong_field_count(field_count: int) -> None:
     fields = ["1735689600000", "100", "105", "99", "103", "12.5"]
     fields.extend(["0"] * max(0, field_count - len(fields)))
     with pytest.raises(ValueError, match="exactly 12 fields"):
-        read_binance_klines_csv(StringIO(",".join(fields[:field_count]) + "\\n"), interval_seconds=60)
+        read_binance_klines_csv(StringIO(",".join(fields[:field_count]) + "\n"), interval_seconds=60)
