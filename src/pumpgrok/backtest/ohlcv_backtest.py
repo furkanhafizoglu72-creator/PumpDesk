@@ -121,7 +121,8 @@ def run_ohlcv_holdout_backtest(
         return bool(frozen_signal((*train_prefix, *holdout_history)))
 
     result = run_ohlcv_backtest(
-        split.holdout, warmed_signal, config=config, interval_ms=interval_ms
+        split.holdout, warmed_signal, config=config, interval_ms=interval_ms,
+        initial_history=train_prefix,
     )
     return OhlcvHoldoutResult(split=split, backtest=result)
 
@@ -132,8 +133,9 @@ def run_ohlcv_backtest(
     *,
     config: OhlcvBacktestConfig | None = None,
     interval_ms: int | None = None,
+    initial_history: Sequence[OhlcvCandle] = (),
 ) -> OhlcvBacktestResult:
-    """Run a flat/long strategy; signal sees history through each candle close."""
+    """Run a flat/long strategy; optional prior history can signal at first open."""
     settings = config or OhlcvBacktestConfig()
     if len(candles) < 2:
         raise ValueError("at least two candles are required")
@@ -158,6 +160,15 @@ def run_ohlcv_backtest(
                for left, right in zip(candles, candles[1:])):
             raise ValueError("candles contain missing intervals; refusing to backtest across gaps")
 
+    if initial_history and initial_history[-1].timestamp_ms >= candles[0].timestamp_ms:
+        raise ValueError("initial_history must end before the first execution candle")
+    if any(right.timestamp_ms <= left.timestamp_ms for left, right in zip(initial_history, initial_history[1:])):
+        raise ValueError("initial_history must be strictly chronological")
+    if initial_history and interval_ms is not None and (
+        candles[0].timestamp_ms - initial_history[-1].timestamp_ms != interval_ms
+    ):
+        raise ValueError("initial_history is not contiguous with execution candles")
+
     cash = settings.initial_cash
     quantity = _ZERO
     entry_cash = _ZERO
@@ -172,8 +183,9 @@ def run_ohlcv_backtest(
     slip_rate = settings.slippage_bps / _BPS
 
     for index, candle in enumerate(candles):
-        if index > 0:
-            desired_long = bool(signal(candles[:index]))
+        if index > 0 or initial_history:
+            visible_history = (*initial_history, *candles[:index])
+            desired_long = bool(signal(visible_history))
             if desired_long and quantity == 0:
                 fill_price = candle.open * (Decimal(1) + slip_rate)
                 quantity = cash / (fill_price * (Decimal(1) + fee_rate))
