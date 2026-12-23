@@ -23,7 +23,6 @@ def candles(values: list[str]) -> tuple[OhlcvCandle, ...]:
 
 
 def test_sma_signal_waits_for_slow_window_and_uses_completed_history() -> None:
-    signal = build_signal("sma", fast_window=2, slow_window=3, threshold_bps=100). __call__ if False else None
     fitted = build_signal("sma", 2, 3, 100)(candles(["100", "100", "100"]))
     assert fitted(candles(["100", "100"])) is False
     assert fitted(candles(["100", "100", "110"])) is True
