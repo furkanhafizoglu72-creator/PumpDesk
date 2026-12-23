@@ -1,0 +1,29 @@
+{
+  "task_id": "v4-p-ohlcv-validation",
+  "branch": "bot-02-risk/ohlcv-validation",
+  "bot": "bot-02-risk",
+  "commands": [
+    {
+      "cmd": ".venv/bin/ruff check src tests",
+      "exit_code": 0
+    },
+    {
+      "cmd": ".venv/bin/ruff format --check src tests",
+      "exit_code": 0
+    },
+    {
+      "cmd": ".venv/bin/pytest tests/backtest/test_{binance*,ohlcv*,research*}.py",
+      "exit_code": 0
+    }
+  ],
+  "claims": [
+    {
+      "claim": "55 targeted offline tests passed, including final-open exit precedence.",
+      "evidence_command_index": 2
+    }
+  ],
+  "unverified": [
+    "Independent approval pending",
+    "Full remote CI and live trading"
+  ]
+}
