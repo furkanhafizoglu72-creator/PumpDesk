@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pumpgrok.backtest.ohlcv_backtest import (
     OhlcvBacktestConfig,
     OhlcvBacktestResult,
+    Signal,
     run_ohlcv_backtest,
 )
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle
@@ -86,7 +87,7 @@ def calculate_risk_metrics(
 
 def compare_with_baselines(
     candles: Sequence[OhlcvCandle],
-    signal,
+    signal: Signal,
     *,
     config: OhlcvBacktestConfig | None = None,
     interval_ms: int,
@@ -99,7 +100,8 @@ def compare_with_baselines(
     eligible next-bar open, matching the engine's signal availability.
     """
     settings = config or OhlcvBacktestConfig()
-    baseline_signal = lambda history: True
+    def baseline_signal(history: Sequence[OhlcvCandle]) -> bool:
+        return True
     strategy_result = run_ohlcv_backtest(
         candles, signal, config=settings, interval_ms=interval_ms
     )
