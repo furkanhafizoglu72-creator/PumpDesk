@@ -117,8 +117,8 @@ def run_ohlcv_holdout_backtest(
         raise TypeError("fit_signal must return a callable signal")
     train_prefix = split.train
 
-    def warmed_signal(holdout_history: Sequence[OhlcvCandle]) -> bool:
-        return bool(frozen_signal((*train_prefix, *holdout_history)))
+    def warmed_signal(observed_history: Sequence[OhlcvCandle]) -> bool:
+        return bool(frozen_signal(observed_history))
 
     result = run_ohlcv_backtest(
         split.holdout, warmed_signal, config=config, interval_ms=interval_ms,
