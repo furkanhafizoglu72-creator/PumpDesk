@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 import json
-import sys
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-from run_ohlcv_backtest import build_signal, main  # noqa: E402
+from run_ohlcv_backtest import build_signal, main
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle
 
 
