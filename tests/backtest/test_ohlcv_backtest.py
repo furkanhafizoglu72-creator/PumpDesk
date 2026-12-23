@@ -134,8 +134,9 @@ def test_holdout_fits_only_train_and_keeps_train_as_indicator_warmup() -> None:
     assert fit_lengths == [4]
     assert result.split.train == tuple(data[:4])
     assert result.split.holdout == tuple(data[4:])
-    assert signal_history_lengths == [5]
+    assert signal_history_lengths == [4, 5]
     assert len(result.backtest.trades) == 1
+    assert result.backtest.trades[0].entry_timestamp_ms == result.split.holdout[0].timestamp_ms
 
 
 def test_holdout_rejects_gaps_before_fitting() -> None:
