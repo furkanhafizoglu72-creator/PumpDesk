@@ -67,7 +67,33 @@ def build_signal(strategy: str, fast_window: int, slow_window: int, threshold_bp
         _ = train
 
         def signal(history: Sequence[OhlcvCandle]) -> bool:
-            closes = [c.close for c in history[-slow_window:]]
+            closes = [c.close for c in history[-max(slow_window, 15):]]
+            if strategy == "filtered-trend":
+                if len(closes) < max(slow_window, 15):
+                    return False
+
+                def ema(values: Sequence[Decimal], window: int) -> Decimal:
+                    alpha = Decimal(2) / Decimal(window + 1)
+                    result = values[0]
+                    for value in values[1:]:
+                        result += alpha * (value - result)
+                    return result
+
+                changes = [b - a for a, b in zip(closes[-15:-1], closes[-14:], strict=True)]
+                gains = sum(max(change, Decimal(0)) for change in changes)
+                losses = sum(max(-change, Decimal(0)) for change in changes)
+                if gains + losses == 0:
+                    return False
+                rsi = Decimal(100) * gains / (gains + losses)
+                volatility = sum(
+                    abs(b / a - 1)
+                    for a, b in zip(closes[-15:-1], closes[-14:], strict=True)
+                ) / Decimal(14)
+                return (
+                    ema(closes, fast_window) > ema(closes, slow_window)
+                    and Decimal(50) <= rsi <= Decimal(75)
+                    and volatility <= Decimal("0.03")
+                )
             if strategy == "sma":
                 if len(closes) < slow_window:
                     return False
@@ -94,7 +120,7 @@ def main() -> int:
     parser.add_argument("csv", type=Path)
     parser.add_argument("--interval-seconds", type=int, required=True)
     parser.add_argument("--format", choices=("standard", "binance"), default="binance")
-    parser.add_argument("--strategy", choices=("sma", "mean-reversion"), default="sma")
+    parser.add_argument("--strategy", choices=("sma", "mean-reversion", "filtered-trend"), default="sma")
     parser.add_argument("--fast-window", type=int, default=12)
     parser.add_argument("--slow-window", type=int, default=48)
     parser.add_argument("--threshold-bps", type=int, default=150)
