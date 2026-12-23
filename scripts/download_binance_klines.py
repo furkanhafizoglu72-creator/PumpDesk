@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import re
 import urllib.error
 import urllib.request
@@ -84,22 +85,31 @@ def download_archive(symbol: str, interval: str, month: str, output: Path) -> Pa
     destination = output / symbol.upper() / interval.lower() / month
     destination.mkdir(parents=True, exist_ok=True)
     zip_path = destination / filename
-    zip_path.write_bytes(archive)
-    with zipfile.ZipFile(zip_path) as zf:
-        members = [m for m in zf.infolist() if not m.is_dir()]
-        if not members:
-            raise ValueError(f"archive {filename} is empty")
-        for member in members:
-            path = PurePosixPath(member.filename)
-            if path.is_absolute() or ".." in path.parts:
-                raise ValueError(f"unsafe ZIP member path: {member.filename!r}")
-        csv_members = [m for m in members if m.filename.lower().endswith(".csv")]
-        if len(csv_members) != 1:
-            raise ValueError(f"expected exactly one CSV in {filename}, found {len(csv_members)}")
-        extracted = destination / f"{symbol.upper()}-{interval.lower()}-{month}.csv"
-        with zf.open(csv_members[0]) as source, extracted.open("wb") as target:
-            while chunk := source.read(1024 * 1024):
-                target.write(chunk)
+    extracted = destination / f"{symbol.upper()}-{interval.lower()}-{month}.csv"
+    temporary_zip = zip_path.with_suffix(zip_path.suffix + ".tmp")
+    temporary_csv = extracted.with_suffix(extracted.suffix + ".tmp")
+    try:
+        # Validate the archive in memory before replacing any previously good files.
+        with zipfile.ZipFile(io.BytesIO(archive)) as zf:
+            members = [m for m in zf.infolist() if not m.is_dir()]
+            if not members:
+                raise ValueError(f"archive {filename} is empty")
+            for member in members:
+                path = PurePosixPath(member.filename)
+                if path.is_absolute() or ".." in path.parts:
+                    raise ValueError(f"unsafe ZIP member path: {member.filename!r}")
+            csv_members = [m for m in members if m.filename.lower().endswith(".csv")]
+            if len(csv_members) != 1:
+                raise ValueError(f"expected exactly one CSV in {filename}, found {len(csv_members)}")
+            with zf.open(csv_members[0]) as source, temporary_csv.open("wb") as target:
+                while chunk := source.read(1024 * 1024):
+                    target.write(chunk)
+        temporary_zip.write_bytes(archive)
+        temporary_zip.replace(zip_path)
+        temporary_csv.replace(extracted)
+    finally:
+        temporary_zip.unlink(missing_ok=True)
+        temporary_csv.unlink(missing_ok=True)
     return extracted
 
 
