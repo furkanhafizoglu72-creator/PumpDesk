@@ -142,8 +142,6 @@ def test_holdout_fits_only_train_and_keeps_train_as_indicator_warmup() -> None:
 
 
 def test_holdout_rejects_gaps_before_fitting() -> None:
-    from pumpgrok.backtest.ohlcv_backtest import run_ohlcv_holdout_backtest
-
     data = candles(["100", "101", "102", "103", "104", "105"])
     data[3:] = [OhlcvCandle(c.timestamp_ms + 60_000, c.open, c.high, c.low, c.close, c.volume)
                 for c in data[3:]]
