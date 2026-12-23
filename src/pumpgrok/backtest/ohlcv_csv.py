@@ -66,9 +66,10 @@ def read_ohlcv_csv(source: Path | str | TextIO, *, interval_seconds: int) -> Ohl
         raise ValueError("interval_seconds must be a positive integer")
     interval_ms = interval_seconds * 1000
     close_source = not hasattr(source, "read")
-    handle = Path(source).open("r", encoding="utf-8-sig", newline="") if close_source else source
-    try:
-        reader = csv.DictReader(handle)  # type: ignore[arg-type]
+    if close_source:
+        with Path(source).open("r", encoding="utf-8-sig", newline="") as handle:
+            return _read_ohlcv_handle(handle, interval_ms)
+    return _read_ohlcv_handle(source, interval_ms)  # type: ignore[arg-type]\n\n\ndef _read_ohlcv_handle(handle: TextIO, interval_ms: int) -> OhlcvDataset:\n    try:\n        reader = csv.DictReader(handle)  # type: ignore[arg-type]
         if reader.fieldnames is None:
             raise ValueError("CSV is empty or has no header")
         names = tuple(name.strip().lower() for name in reader.fieldnames)
@@ -111,9 +112,7 @@ def read_ohlcv_csv(source: Path | str | TextIO, *, interval_seconds: int) -> Ohl
             if right.timestamp_ms - left.timestamp_ms > interval_ms
         )
         return OhlcvDataset(tuple(candles), interval_ms, gaps)
-    finally:
-        if close_source:
-            handle.close()
+
 
 
 def read_binance_klines_csv(
@@ -121,9 +120,9 @@ def read_binance_klines_csv(
 ) -> OhlcvDataset:
     """Read Binance's headerless 12-column kline CSV, including 2025+ µs timestamps."""
     close_source = not hasattr(source, "read")
-    handle = Path(source).open("r", encoding="utf-8-sig", newline="") if close_source else source
-    try:
-        reader = csv.reader(handle)  # type: ignore[arg-type]
+    if close_source:
+        with Path(source).open("r", encoding="utf-8-sig", newline="") as handle:
+            return _read_binance_handle(handle, interval_seconds)\n    return _read_binance_handle(source, interval_seconds)  # type: ignore[arg-type]\n\n\ndef _read_binance_handle(handle: TextIO, interval_seconds: int) -> OhlcvDataset:\n    try:\n        reader = csv.reader(handle)  # type: ignore[arg-type]
         normalized = StringIO()
         writer = csv.writer(normalized, lineterminator="\n")
         writer.writerow(_REQUIRED_COLUMNS)
@@ -141,6 +140,3 @@ def read_binance_klines_csv(
             raise ValueError("Binance kline CSV contains no candle rows")
         normalized.seek(0)
         return read_ohlcv_csv(normalized, interval_seconds=interval_seconds)
-    finally:
-        if close_source:
-            handle.close()
