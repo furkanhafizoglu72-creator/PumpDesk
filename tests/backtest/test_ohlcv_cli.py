@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import json
 import sys
-from pathlib import Path
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -79,7 +80,7 @@ def test_cli_writes_holdout_report(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     )
 
     assert main() == 0
-    report = __import__("json").loads(output.read_text(encoding="utf-8"))
+    report = json.loads(output.read_text(encoding="utf-8"))
     assert report["mode"] == "offline_holdout_research_only"
     assert report["data"]["candles"] == 20
     assert report["data"]["train_candles"] > 0
