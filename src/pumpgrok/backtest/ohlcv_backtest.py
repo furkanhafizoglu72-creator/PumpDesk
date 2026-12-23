@@ -80,6 +80,52 @@ def split_ohlcv_holdout(candles: Sequence[OhlcvCandle]) -> OhlcvHoldoutSplit:
     return OhlcvHoldoutSplit(train, holdout, cutoff)
 
 
+
+@dataclass(frozen=True, slots=True)
+class OhlcvHoldoutResult:
+    """Out-of-sample result plus the exact chronological split boundary."""
+    split: OhlcvHoldoutSplit
+    backtest: OhlcvBacktestResult
+
+
+SignalFactory = Callable[[Sequence[OhlcvCandle]], Signal]
+
+
+def run_ohlcv_holdout_backtest(
+    candles: Sequence[OhlcvCandle],
+    fit_signal: SignalFactory,
+    *,
+    config: OhlcvBacktestConfig | None = None,
+    interval_ms: int | None = None,
+) -> OhlcvHoldoutResult:
+    """Fit once on train only, then evaluate the frozen signal on untouched holdout.
+
+    The signal factory receives only the training candles. During holdout,
+    its returned callable receives the complete observable prefix (training
+    warm-up plus completed holdout candles), but is never refit. This allows
+    rolling indicators to warm up without exposing future holdout data.
+    """
+    split = split_ohlcv_holdout(candles)
+    if interval_ms is not None:
+        if type(interval_ms) is not int or interval_ms <= 0:
+            raise ValueError("interval_ms must be a positive integer")
+        if any(right.timestamp_ms - left.timestamp_ms != interval_ms
+               for left, right in zip(candles, candles[1:])):
+            raise ValueError("candles contain missing intervals; refusing holdout backtest")
+    frozen_signal = fit_signal(split.train)
+    if not callable(frozen_signal):
+        raise TypeError("fit_signal must return a callable signal")
+    train_prefix = split.train
+
+    def warmed_signal(holdout_history: Sequence[OhlcvCandle]) -> bool:
+        return bool(frozen_signal((*train_prefix, *holdout_history)))
+
+    result = run_ohlcv_backtest(
+        split.holdout, warmed_signal, config=config, interval_ms=interval_ms
+    )
+    return OhlcvHoldoutResult(split=split, backtest=result)
+
+
 def run_ohlcv_backtest(
     candles: Sequence[OhlcvCandle],
     signal: Signal,
