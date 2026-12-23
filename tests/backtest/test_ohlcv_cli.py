@@ -57,7 +57,7 @@ def test_cli_writes_holdout_report(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     for index in range(20):
         price = Decimal("100") + Decimal(index)
         rows.append(f"{base + index * 60},{price},{price},{price},{price},1")
-    source.write_text("\\n".join(rows) + "\\n", encoding="utf-8")
+    source.write_text("\n".join(rows) + "\n", encoding="utf-8")
     monkeypatch.setattr(
         sys,
         "argv",
