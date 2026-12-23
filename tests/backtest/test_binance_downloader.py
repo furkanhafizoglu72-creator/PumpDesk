@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import hashlib
 import io
-import sys
 import zipfile
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-import download_binance_klines as downloader  # noqa: E402
-from download_binance_klines import archive_url, expected_sha256, month_range  # noqa: E402
+import download_binance_klines as downloader
+from download_binance_klines import archive_url, expected_sha256, month_range
 
 
 def test_month_range_is_inclusive_across_year_boundary() -> None:
