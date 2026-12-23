@@ -104,3 +104,53 @@ def test_dataset_runner_refuses_reported_gaps() -> None:
                                                  data[1].timestamp_ms + 60_000),))
     with pytest.raises(ValueError, match="missing intervals"):
         run_ohlcv_dataset_backtest(dataset, lambda history: False)
+
+
+
+def test_holdout_fits_only_train_and_keeps_train_as_indicator_warmup() -> None:
+    from pumpgrok.backtest.ohlcv_backtest import run_ohlcv_holdout_backtest
+
+    data = candles(["100", "101", "102", "103", "104", "110"])
+    fit_lengths: list[int] = []
+    signal_history_lengths: list[int] = []
+
+    def fit(train):
+        fit_lengths.append(len(train))
+        assert train[-1].timestamp_ms < data[4].timestamp_ms
+
+        def frozen_signal(history):
+            signal_history_lengths.append(len(history))
+            assert history[0].timestamp_ms == data[0].timestamp_ms
+            assert history[-1].timestamp_ms <= data[-1].timestamp_ms
+            return True
+
+        return frozen_signal
+
+    result = run_ohlcv_holdout_backtest(
+        data, fit,
+        config=OhlcvBacktestConfig(fee_bps=Decimal("0"), slippage_bps=Decimal("0")),
+        interval_ms=60_000,
+    )
+    assert fit_lengths == [4]
+    assert result.split.train == tuple(data[:4])
+    assert result.split.holdout == tuple(data[4:])
+    assert signal_history_lengths == [5]
+    assert len(result.backtest.trades) == 1
+
+
+def test_holdout_rejects_gaps_before_fitting() -> None:
+    from pumpgrok.backtest.ohlcv_backtest import run_ohlcv_holdout_backtest
+
+    data = candles(["100", "101", "102", "103", "104", "105"])
+    data[3] = OhlcvCandle(data[3].timestamp_ms + 60_000, data[3].open, data[3].high,
+                          data[3].low, data[3].close, data[3].volume)
+    fitted = False
+
+    def fit(train):
+        nonlocal fitted
+        fitted = True
+        return lambda history: False
+
+    with pytest.raises(ValueError, match="missing intervals"):
+        run_ohlcv_holdout_backtest(data, fit, interval_ms=60_000)
+    assert not fitted
