@@ -8,20 +8,23 @@ Example:
   python scripts/run_ohlcv_backtest.py data.csv --interval-seconds 3600 \
       --strategy sma --fast-window 12 --slow-window 48 --fee-bps 10 --slippage-bps 5
 """
+
 from __future__ import annotations
 
 import argparse
 import json
 import sys
+from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from pumpgrok.backtest.ohlcv_backtest import (  # noqa: E402
     OhlcvBacktestConfig,
+    OhlcvBacktestResult,
+    run_ohlcv_backtest,
     run_ohlcv_holdout_backtest,
 )
 from pumpgrok.backtest.ohlcv_csv import (  # noqa: E402
@@ -29,6 +32,26 @@ from pumpgrok.backtest.ohlcv_csv import (  # noqa: E402
     read_binance_klines_csv,
     read_ohlcv_csv,
 )
+from pumpgrok.backtest.research_metrics import calculate_risk_metrics  # noqa: E402
+
+
+def summarize(run: OhlcvBacktestResult, seconds: int) -> dict:
+    periods = max(1, 31536000 // seconds)
+    risk = calculate_risk_metrics(run, periods_per_year=periods)
+    pnl = [trade.net_pnl for trade in run.trades]
+    gains = sum(value for value in pnl if value > 0)
+    losses = -sum(value for value in pnl if value < 0)
+    return {
+        "final_equity": str(run.final_equity),
+        "net_return": str(run.net_return),
+        "max_drawdown": str(run.max_drawdown),
+        "trade_count": len(pnl),
+        "commission": str(sum(t.fees_paid for t in run.trades)),
+        "win_rate": str(Decimal(sum(value > 0 for value in pnl)) / len(pnl)) if pnl else None,
+        "profit_factor": str(gains / losses) if losses else None,
+        "periods_per_year": periods,
+        "sharpe": str(risk.sharpe) if risk.sharpe is not None else None,
+    }
 
 
 def build_signal(strategy: str, fast_window: int, slow_window: int, threshold_bps: int):
@@ -44,7 +67,7 @@ def build_signal(strategy: str, fast_window: int, slow_window: int, threshold_bp
         _ = train
 
         def signal(history: Sequence[OhlcvCandle]) -> bool:
-            closes = [c.close for c in history]
+            closes = [c.close for c in history[-slow_window:]]
             if strategy == "sma":
                 if len(closes) < slow_window:
                     return False
@@ -87,14 +110,27 @@ def main() -> int:
         raise SystemExit(
             f"Refusing gapped dataset: {len(dataset.missing_intervals)} missing intervals"
         )
+    factory = build_signal(args.strategy, args.fast_window, args.slow_window, args.threshold_bps)
+    settings = OhlcvBacktestConfig(args.initial_cash, args.fee_bps, args.slippage_bps)
+    stress_settings = OhlcvBacktestConfig(
+        args.initial_cash, 2 * args.fee_bps, 2 * args.slippage_bps
+    )
     result = run_ohlcv_holdout_backtest(
-        dataset.candles,
-        build_signal(args.strategy, args.fast_window, args.slow_window, args.threshold_bps),
-        config=OhlcvBacktestConfig(
-            initial_cash=args.initial_cash,
-            fee_bps=args.fee_bps,
-            slippage_bps=args.slippage_bps,
-        ),
+        dataset.candles, factory, config=settings, interval_ms=dataset.interval_ms
+    )
+    split = result.split
+    baseline = run_ohlcv_backtest(
+        split.holdout,
+        lambda history: True,
+        config=settings,
+        initial_history=split.train,
+        interval_ms=dataset.interval_ms,
+    )
+    stress = run_ohlcv_backtest(
+        split.holdout,
+        factory(split.train),
+        config=stress_settings,
+        initial_history=split.train,
         interval_ms=dataset.interval_ms,
     )
     report = {
@@ -115,19 +151,19 @@ def main() -> int:
         },
         "execution": {
             "initial_cash": str(result.backtest.initial_cash),
-            "final_equity": str(result.backtest.final_equity),
-            "net_return": str(result.backtest.net_return),
-            "max_drawdown": str(result.backtest.max_drawdown),
-            "trade_count": len(result.backtest.trades),
+            **summarize(result.backtest, args.interval_seconds),
             "fee_bps": str(args.fee_bps),
             "slippage_bps": str(args.slippage_bps),
             "fill_rule": "signal_on_completed_close_next_candle_open",
         },
+        "buy_and_hold": summarize(baseline, args.interval_seconds),
+        "doubled_costs": summarize(stress, args.interval_seconds),
         "warning": (
             "Historical simulation only; not a profitability claim or financial advice. "
             "This standalone OHLCV baseline is not the PumpDesk Solana execution runtime."
         ),
     }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     print(f"Report written: {args.output}")
