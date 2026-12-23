@@ -5,7 +5,7 @@ from io import StringIO
 
 import pytest
 
-from pumpgrok.backtest.ohlcv_csv import read_ohlcv_csv
+from pumpgrok.backtest.ohlcv_csv import read_binance_klines_csv, read_ohlcv_csv
 
 HEADER = "timestamp,open,high,low,close,volume\n"
 
@@ -64,7 +64,6 @@ def test_rejects_unaligned_timestamp() -> None:
 
 
 def test_reads_binance_archive_microsecond_timestamps() -> None:
-    from pumpgrok.backtest.ohlcv_csv import read_binance_klines_csv
     row = "1735689600000000,100,105,99,103,12.5,1735693199999999,1250,42,6,600,0\n"
     dataset = read_binance_klines_csv(StringIO(row), interval_seconds=3600)
     assert dataset.candles[0].timestamp_ms == 1_735_689_600_000
@@ -73,7 +72,6 @@ def test_reads_binance_archive_microsecond_timestamps() -> None:
 
 @pytest.mark.parametrize("field_count", [5, 6, 11, 13])
 def test_rejects_binance_rows_with_wrong_field_count(field_count: int) -> None:
-    from pumpgrok.backtest.ohlcv_csv import read_binance_klines_csv
 
     fields = ["1735689600000", "100", "105", "99", "103", "12.5"]
     fields.extend(["0"] * max(0, field_count - len(fields)))
