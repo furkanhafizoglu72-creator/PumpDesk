@@ -2,7 +2,13 @@ from decimal import Decimal
 
 import pytest
 
-from pumpgrok.backtest.ohlcv_backtest import (\n    OhlcvBacktestConfig,\n    run_ohlcv_backtest,\n    run_ohlcv_dataset_backtest,\n    run_ohlcv_holdout_backtest,\n    split_ohlcv_holdout,\n)
+from pumpgrok.backtest.ohlcv_backtest import (
+    OhlcvBacktestConfig,
+    run_ohlcv_backtest,
+    run_ohlcv_dataset_backtest,
+    run_ohlcv_holdout_backtest,
+    split_ohlcv_holdout,
+)
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle, OhlcvDataset
 
 
@@ -58,7 +64,6 @@ def test_rejects_invalid_cost_configuration() -> None:
 
 
 def test_holdout_split_is_chronological_and_uses_timestamp_span() -> None:
-    from pumpgrok.backtest.ohlcv_backtest import split_ohlcv_holdout
     data = candles(["100", "101", "102", "103", "104", "105"])
     split = split_ohlcv_holdout(data)
     assert split.train and split.holdout
@@ -97,8 +102,6 @@ def test_rejects_missing_intervals_when_interval_is_declared() -> None:
 
 
 def test_dataset_runner_refuses_reported_gaps() -> None:
-    from pumpgrok.backtest.ohlcv_backtest import run_ohlcv_dataset_backtest
-    from pumpgrok.backtest.ohlcv_csv import OhlcvDataset
     data = candles(["100", "101"])
     dataset = OhlcvDataset(tuple(data), 60_000, ((data[0].timestamp_ms + 60_000,
                                                  data[1].timestamp_ms + 60_000),))
@@ -108,7 +111,6 @@ def test_dataset_runner_refuses_reported_gaps() -> None:
 
 
 def test_holdout_fits_only_train_and_keeps_train_as_indicator_warmup() -> None:
-    from pumpgrok.backtest.ohlcv_backtest import run_ohlcv_holdout_backtest
 
     data = candles(["100", "101", "102", "103", "104", "110"])
     fit_lengths: list[int] = []
