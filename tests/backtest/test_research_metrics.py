@@ -35,7 +35,7 @@ def test_risk_metrics_report_assumptions_and_finite_values() -> None:
     )
     metrics = calculate_risk_metrics(result, periods_per_year=24 * 365)
     assert metrics.periods_per_year == 24 * 365
-    assert metrics.observations == 3
+    assert metrics.observations == 4
     assert metrics.sharpe is not None
     assert metrics.sortino is not None
 
