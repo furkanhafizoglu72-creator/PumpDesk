@@ -155,3 +155,30 @@ def test_holdout_rejects_gaps_before_fitting() -> None:
     with pytest.raises(ValueError, match="missing intervals"):
         run_ohlcv_holdout_backtest(data, fit, interval_ms=60_000)
     assert not fitted
+
+
+
+def test_rejects_invalid_initial_warmup_candle() -> None:
+    data = candles(["100", "101"])
+    invalid = OhlcvCandle(
+        data[0].timestamp_ms - 60_000, Decimal("100"), Decimal("99"),
+        Decimal("98"), Decimal("101"), Decimal("1"),
+    )
+    with pytest.raises(ValueError, match="initial_history candle 0: high is below"):
+        run_ohlcv_backtest(
+            data, lambda history: False, initial_history=[invalid],
+            interval_ms=60_000,
+        )
+
+
+def test_rejects_non_contiguous_initial_warmup_history() -> None:
+    data = candles(["100", "101"])
+    warmup = OhlcvCandle(
+        data[0].timestamp_ms - 120_000, Decimal("99"), Decimal("99"),
+        Decimal("99"), Decimal("99"), Decimal("1"),
+    )
+    with pytest.raises(ValueError, match="not contiguous"):
+        run_ohlcv_backtest(
+            data, lambda history: False, initial_history=[warmup],
+            interval_ms=60_000,
+        )
