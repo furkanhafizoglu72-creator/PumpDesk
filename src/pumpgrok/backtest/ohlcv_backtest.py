@@ -160,6 +160,18 @@ def run_ohlcv_backtest(
                for left, right in zip(candles, candles[1:])):
             raise ValueError("candles contain missing intervals; refusing to backtest across gaps")
 
+    for index, candle in enumerate(initial_history):
+        if candle.timestamp_ms <= 0:
+            raise ValueError(f"initial_history candle {index}: timestamp must be positive")
+        prices = (candle.open, candle.high, candle.low, candle.close)
+        if any(not value.is_finite() or value <= 0 for value in prices):
+            raise ValueError(f"initial_history candle {index}: OHLC prices must be finite and positive")
+        if not candle.volume.is_finite() or candle.volume < 0:
+            raise ValueError(f"initial_history candle {index}: volume must be finite and non-negative")
+        if candle.high < max(candle.open, candle.close, candle.low):
+            raise ValueError(f"initial_history candle {index}: high is below another OHLC value")
+        if candle.low > min(candle.open, candle.close, candle.high):
+            raise ValueError(f"initial_history candle {index}: low is above another OHLC value")
     if initial_history and initial_history[-1].timestamp_ms >= candles[0].timestamp_ms:
         raise ValueError("initial_history must end before the first execution candle")
     if any(right.timestamp_ms <= left.timestamp_ms for left, right in zip(initial_history, initial_history[1:])):
