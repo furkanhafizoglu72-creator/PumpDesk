@@ -131,8 +131,10 @@ def read_binance_klines_csv(
         for row_number, row in enumerate(reader, start=1):
             if not row:
                 continue
-            if len(row) < 6:
-                raise ValueError(f"row {row_number}: Binance kline row has fewer than 6 fields")
+            if len(row) != 12:
+                raise ValueError(
+                    f"row {row_number}: Binance kline row must have exactly 12 fields, got {len(row)}"
+                )
             writer.writerow(row[:6])
             found = True
         if not found:
