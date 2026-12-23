@@ -69,3 +69,13 @@ def test_reads_binance_archive_microsecond_timestamps() -> None:
     dataset = read_binance_klines_csv(StringIO(row), interval_seconds=3600)
     assert dataset.candles[0].timestamp_ms == 1_735_689_600_000
     assert str(dataset.candles[0].volume) == "12.5"
+
+
+@pytest.mark.parametrize("field_count", [5, 6, 11, 13])
+def test_rejects_binance_rows_with_wrong_field_count(field_count: int) -> None:
+    from pumpgrok.backtest.ohlcv_csv import read_binance_klines_csv
+
+    fields = ["1735689600000", "100", "105", "99", "103", "12.5"]
+    fields.extend(["0"] * max(0, field_count - len(fields)))
+    with pytest.raises(ValueError, match="exactly 12 fields"):
+        read_binance_klines_csv(StringIO(",".join(fields[:field_count]) + "\\n"), interval_seconds=60)
