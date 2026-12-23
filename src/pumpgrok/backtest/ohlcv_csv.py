@@ -4,9 +4,11 @@ The loader deliberately performs no network access, resampling, forward-filling,
 or gap repair. Input timestamps are Unix seconds or milliseconds; callers must
 supply the expected candle interval so missing bars can be reported explicitly.
 """
+
 from __future__ import annotations
 
 import csv
+import itertools
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from io import StringIO
@@ -60,8 +62,7 @@ def _timestamp_ms(value: str, *, row: int) -> int:
     return stamp
 
 
-def _read_ohlcv_handle(handle: TextIO, interval_ms: int) -> OhlcvDataset:
-    reader = csv.DictReader(handle)
+def _validate_header(reader: csv.DictReader[str]) -> None:
     if reader.fieldnames is None:
         raise ValueError("CSV is empty or has no header")
     names = tuple(name.strip().lower() for name in reader.fieldnames)
@@ -70,14 +71,15 @@ def _read_ohlcv_handle(handle: TextIO, interval_ms: int) -> OhlcvDataset:
     missing = sorted(set(_REQUIRED_COLUMNS) - set(names))
     if missing:
         raise ValueError(f"CSV missing required columns: {', '.join(missing)}")
+
+
+def _read_ohlcv_handle(handle: TextIO, interval_ms: int) -> OhlcvDataset:
+    reader = csv.DictReader(handle)
+    _validate_header(reader)
     candles: list[OhlcvCandle] = []
     previous_ts: int | None = None
     for row_number, raw in enumerate(reader, start=2):
-        row = {
-            str(key).strip().lower(): (value or "").strip()
-            for key, value in raw.items()
-            if key
-        }
+        row = {str(key).strip().lower(): (value or "").strip() for key, value in raw.items() if key}
         if None in raw:
             raise ValueError(f"row {row_number}: too many CSV fields")
         ts = _timestamp_ms(row.get("timestamp", ""), row=row_number)
@@ -104,7 +106,7 @@ def _read_ohlcv_handle(handle: TextIO, interval_ms: int) -> OhlcvDataset:
         raise ValueError("CSV contains no candle rows")
     gaps = tuple(
         (left.timestamp_ms + interval_ms, right.timestamp_ms)
-        for left, right in zip(candles, candles[1:])
+        for left, right in itertools.pairwise(candles)
         if right.timestamp_ms - left.timestamp_ms > interval_ms
     )
     return OhlcvDataset(tuple(candles), interval_ms, gaps)
@@ -121,9 +123,7 @@ def read_ohlcv_csv(source: Path | str | TextIO, *, interval_seconds: int) -> Ohl
         return _read_ohlcv_handle(handle, interval_ms)
 
 
-def read_binance_klines_csv(
-    source: Path | str | TextIO, *, interval_seconds: int
-) -> OhlcvDataset:
+def read_binance_klines_csv(source: Path | str | TextIO, *, interval_seconds: int) -> OhlcvDataset:
     """Read Binance's headerless 12-column kline CSV, including 2025+ µs timestamps."""
     if hasattr(source, "read"):
         return _read_binance_handle(source, interval_seconds)  # type: ignore[arg-type]

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import json
+import sys
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
-
 from run_ohlcv_backtest import build_signal, main
+
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle
 
 
@@ -14,10 +15,16 @@ def candles(values: list[str]) -> tuple[OhlcvCandle, ...]:
     rows = []
     for index, value in enumerate(values):
         price = Decimal(value)
-        rows.append(OhlcvCandle(
-            timestamp_ms=1_735_689_600_000 + index * 60_000,
-            open=price, high=price, low=price, close=price, volume=Decimal("1"),
-        ))
+        rows.append(
+            OhlcvCandle(
+                timestamp_ms=1_735_689_600_000 + index * 60_000,
+                open=price,
+                high=price,
+                low=price,
+                close=price,
+                volume=Decimal("1"),
+            )
+        )
     return tuple(rows)
 
 

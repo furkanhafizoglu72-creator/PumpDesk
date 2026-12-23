@@ -5,16 +5,13 @@ import io
 import zipfile
 from pathlib import Path
 
-import pytest
-
 import download_binance_klines as downloader
+import pytest
 from download_binance_klines import archive_url, expected_sha256, month_range
 
 
 def test_month_range_is_inclusive_across_year_boundary() -> None:
-    assert month_range("2020-11", "2021-02") == (
-        "2020-11", "2020-12", "2021-01", "2021-02"
-    )
+    assert month_range("2020-11", "2021-02") == ("2020-11", "2020-12", "2021-01", "2021-02")
 
 
 def test_month_range_rejects_reverse_range() -> None:
@@ -23,9 +20,7 @@ def test_month_range_rejects_reverse_range() -> None:
 
 
 def test_archive_url_is_canonical() -> None:
-    assert archive_url("btcusdt", "1h", "2024-03").endswith(
-        "/BTCUSDT/1h/BTCUSDT-1h-2024-03.zip"
-    )
+    assert archive_url("btcusdt", "1h", "2024-03").endswith("/BTCUSDT/1h/BTCUSDT-1h-2024-03.zip")
 
 
 def test_archive_url_rejects_path_injection() -> None:
@@ -51,11 +46,14 @@ def _zip_bytes(member_name: str, payload: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def test_download_archive_verifies_and_atomically_extracts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_archive_verifies_and_atomically_extracts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     filename = "BTCUSDT-1h-2024-03.zip"
     payload = b"1735689600000,100,105,99,103,1,1735693199999,1,1,1,1,0\n"
     archive = _zip_bytes(filename.removesuffix(".zip") + ".csv", payload)
     digest = hashlib.sha256(archive).hexdigest()
+
     def fake_fetch(url: str) -> bytes:
         return archive if url.endswith(".zip") else f"{digest}  {filename}\n".encode()
 
@@ -68,11 +66,17 @@ def test_download_archive_verifies_and_atomically_extracts(tmp_path: Path, monke
     assert not list(tmp_path.rglob("*.tmp"))
 
 
-def test_download_archive_rejects_unsafe_zip_before_persisting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_download_archive_rejects_unsafe_zip_before_persisting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     filename = "BTCUSDT-1h-2024-03.zip"
     archive = _zip_bytes("../escape.csv", b"bad")
     digest = hashlib.sha256(archive).hexdigest()
-    monkeypatch.setattr(downloader, "fetch_bytes", lambda url: archive if url.endswith(".zip") else f"{digest}  {filename}\n".encode())
+    monkeypatch.setattr(
+        downloader,
+        "fetch_bytes",
+        lambda url: archive if url.endswith(".zip") else f"{digest}  {filename}\n".encode(),
+    )
 
     with pytest.raises(ValueError, match="unsafe ZIP member"):
         downloader.download_archive("BTCUSDT", "1h", "2024-03", tmp_path)

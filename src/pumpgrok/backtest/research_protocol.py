@@ -4,13 +4,15 @@ The final test partition is deliberately returned separately. Callers must
 freeze strategy parameters before evaluating it and record that inspection in
 an experiment manifest. This module never submits exchange orders.
 """
+
 from __future__ import annotations
 
+import csv
+import itertools
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
-import csv
-from collections.abc import Sequence
 
 from pumpgrok.backtest.ohlcv_backtest import (
     OhlcvBacktestConfig,
@@ -46,7 +48,7 @@ def split_train_validation_locked_test(
         raise ValueError("validation_fraction must be between 0 and 1")
     if train_fraction + validation_fraction >= _ONE:
         raise ValueError("train_fraction + validation_fraction must be below 1")
-    if any(b.timestamp_ms <= a.timestamp_ms for a, b in zip(candles, candles[1:])):
+    if any(b.timestamp_ms <= a.timestamp_ms for a, b in itertools.pairwise(candles)):
         raise ValueError("candles must be strictly chronological")
 
     train_end = int(Decimal(len(candles)) * train_fraction)
@@ -91,9 +93,7 @@ def run_buy_and_hold(
     interval_ms: int | None = None,
 ) -> OhlcvBacktestResult:
     """Buy at the first executable next-bar open and hold through the segment."""
-    return run_ohlcv_backtest(
-        candles, lambda history: True, config=config, interval_ms=interval_ms
-    )
+    return run_ohlcv_backtest(candles, lambda history: True, config=config, interval_ms=interval_ms)
 
 
 def append_experiment_record(
@@ -117,9 +117,17 @@ def append_experiment_record(
     if configuration_count < 1:
         raise ValueError("configuration_count must be at least 1")
     fields = (
-        "experiment_id", "symbol", "timeframe", "strategy", "parameters",
-        "dataset_hash", "partition", "fee_bps", "slippage_bps",
-        "configuration_count", "result_label",
+        "experiment_id",
+        "symbol",
+        "timeframe",
+        "strategy",
+        "parameters",
+        "dataset_hash",
+        "partition",
+        "fee_bps",
+        "slippage_bps",
+        "configuration_count",
+        "result_label",
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     needs_header = not path.exists() or path.stat().st_size == 0
@@ -127,16 +135,18 @@ def append_experiment_record(
         writer = csv.DictWriter(handle, fieldnames=fields)
         if needs_header:
             writer.writeheader()
-        writer.writerow({
-            "experiment_id": experiment_id,
-            "symbol": symbol,
-            "timeframe": timeframe,
-            "strategy": strategy,
-            "parameters": parameters,
-            "dataset_hash": dataset_hash,
-            "partition": partition,
-            "fee_bps": fee_bps,
-            "slippage_bps": slippage_bps,
-            "configuration_count": configuration_count,
-            "result_label": result_label,
-        })
+        writer.writerow(
+            {
+                "experiment_id": experiment_id,
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "strategy": strategy,
+                "parameters": parameters,
+                "dataset_hash": dataset_hash,
+                "partition": partition,
+                "fee_bps": fee_bps,
+                "slippage_bps": slippage_bps,
+                "configuration_count": configuration_count,
+                "result_label": result_label,
+            }
+        )

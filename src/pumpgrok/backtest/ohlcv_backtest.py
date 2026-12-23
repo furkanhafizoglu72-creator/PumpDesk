@@ -4,8 +4,10 @@ Signals are evaluated using candles available through the current close and
 are executed at the following candle's open. This prevents same-bar lookahead.
 The engine is deliberately offline and has no exchange or account side effects.
 """
+
 from __future__ import annotations
 
+import itertools
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -50,6 +52,7 @@ class OhlcvTrade:
 @dataclass(frozen=True, slots=True)
 class OhlcvHoldoutSplit:
     """Chronological train/holdout partition; holdout is the final 20% of time."""
+
     train: tuple[OhlcvCandle, ...]
     holdout: tuple[OhlcvCandle, ...]
     cutoff_timestamp_ms: int
@@ -69,7 +72,7 @@ def split_ohlcv_holdout(candles: Sequence[OhlcvCandle]) -> OhlcvHoldoutSplit:
     """Split by timestamp span, not row count, keeping the final fifth untouched."""
     if len(candles) < 2:
         raise ValueError("at least two candles are required for a holdout split")
-    if any(right.timestamp_ms <= left.timestamp_ms for left, right in zip(candles, candles[1:])):
+    if any(right.timestamp_ms <= left.timestamp_ms for left, right in itertools.pairwise(candles)):
         raise ValueError("candles must be strictly chronological")
     first, last = candles[0].timestamp_ms, candles[-1].timestamp_ms
     cutoff = first + ((last - first) * 4 // 5)
@@ -80,10 +83,10 @@ def split_ohlcv_holdout(candles: Sequence[OhlcvCandle]) -> OhlcvHoldoutSplit:
     return OhlcvHoldoutSplit(train, holdout, cutoff)
 
 
-
 @dataclass(frozen=True, slots=True)
 class OhlcvHoldoutResult:
     """Out-of-sample result plus the exact chronological split boundary."""
+
     split: OhlcvHoldoutSplit
     backtest: OhlcvBacktestResult
 
@@ -109,8 +112,10 @@ def run_ohlcv_holdout_backtest(
     if interval_ms is not None:
         if type(interval_ms) is not int or interval_ms <= 0:
             raise ValueError("interval_ms must be a positive integer")
-        if any(right.timestamp_ms - left.timestamp_ms != interval_ms
-               for left, right in zip(candles, candles[1:])):
+        if any(
+            right.timestamp_ms - left.timestamp_ms != interval_ms
+            for left, right in itertools.pairwise(candles)
+        ):
             raise ValueError("candles contain missing intervals; refusing holdout backtest")
     frozen_signal = fit_signal(split.train)
     if not callable(frozen_signal):
@@ -121,10 +126,71 @@ def run_ohlcv_holdout_backtest(
         return bool(frozen_signal(observed_history))
 
     result = run_ohlcv_backtest(
-        split.holdout, warmed_signal, config=config, interval_ms=interval_ms,
+        split.holdout,
+        warmed_signal,
+        config=config,
+        interval_ms=interval_ms,
         initial_history=train_prefix,
     )
     return OhlcvHoldoutResult(split=split, backtest=result)
+
+
+def _validate_prices(candles: Sequence[OhlcvCandle], prefix: str = "") -> None:
+    for index, candle in enumerate(candles):
+        if candle.timestamp_ms <= 0:
+            raise ValueError(f"{prefix}candle {index}: timestamp must be positive")
+        prices = (candle.open, candle.high, candle.low, candle.close)
+        if any(not value.is_finite() or value <= 0 for value in prices):
+            raise ValueError(f"{prefix}candle {index}: OHLC prices must be finite and positive")
+        if not candle.volume.is_finite() or candle.volume < 0:
+            raise ValueError(f"{prefix}candle {index}: volume must be finite and non-negative")
+        if candle.high < max(candle.open, candle.close, candle.low):
+            raise ValueError(f"{prefix}candle {index}: high is below another OHLC value")
+        if candle.low > min(candle.open, candle.close, candle.high):
+            raise ValueError(f"{prefix}candle {index}: low is above another OHLC value")
+
+
+def _validate_window(
+    candles: Sequence[OhlcvCandle], initial_history: Sequence[OhlcvCandle], interval_ms: int | None
+) -> None:
+    if len(candles) < 2:
+        raise ValueError("at least two candles are required")
+    _validate_prices(candles)
+    _validate_prices(initial_history, "initial_history ")
+    if any(right.timestamp_ms <= left.timestamp_ms for left, right in itertools.pairwise(candles)):
+        raise ValueError("candles must be strictly chronological")
+    if interval_ms is not None:
+        if type(interval_ms) is not int or interval_ms <= 0:
+            raise ValueError("interval_ms must be a positive integer")
+        if any(
+            right.timestamp_ms - left.timestamp_ms != interval_ms
+            for left, right in itertools.pairwise(candles)
+        ):
+            raise ValueError("candles contain missing intervals; refusing to backtest across gaps")
+
+    _validate_history(candles, initial_history, interval_ms)
+
+
+def _validate_history(
+    candles: Sequence[OhlcvCandle], initial_history: Sequence[OhlcvCandle], interval_ms: int | None
+) -> None:
+    if initial_history and initial_history[-1].timestamp_ms >= candles[0].timestamp_ms:
+        raise ValueError("initial_history must end before the first execution candle")
+    if any(
+        right.timestamp_ms <= left.timestamp_ms
+        for left, right in itertools.pairwise(initial_history)
+    ):
+        raise ValueError("initial_history must be strictly chronological")
+    if interval_ms is not None:
+        if any(
+            right.timestamp_ms - left.timestamp_ms != interval_ms
+            for left, right in itertools.pairwise(initial_history)
+        ):
+            raise ValueError("initial_history contains missing intervals")
+        if initial_history and (
+            candles[0].timestamp_ms - initial_history[-1].timestamp_ms != interval_ms
+        ):
+            raise ValueError("initial_history is not contiguous with execution candles")
 
 
 def run_ohlcv_backtest(
@@ -137,56 +203,7 @@ def run_ohlcv_backtest(
 ) -> OhlcvBacktestResult:
     """Run a flat/long strategy; optional prior history can signal at first open."""
     settings = config or OhlcvBacktestConfig()
-    if len(candles) < 2:
-        raise ValueError("at least two candles are required")
-    for index, candle in enumerate(candles):
-        if candle.timestamp_ms <= 0:
-            raise ValueError(f"candle {index}: timestamp must be positive")
-        prices = (candle.open, candle.high, candle.low, candle.close)
-        if any(not value.is_finite() or value <= 0 for value in prices):
-            raise ValueError(f"candle {index}: OHLC prices must be finite and positive")
-        if not candle.volume.is_finite() or candle.volume < 0:
-            raise ValueError(f"candle {index}: volume must be finite and non-negative")
-        if candle.high < max(candle.open, candle.close, candle.low):
-            raise ValueError(f"candle {index}: high is below another OHLC value")
-        if candle.low > min(candle.open, candle.close, candle.high):
-            raise ValueError(f"candle {index}: low is above another OHLC value")
-    if any(right.timestamp_ms <= left.timestamp_ms for left, right in zip(candles, candles[1:])):
-        raise ValueError("candles must be strictly chronological")
-    if interval_ms is not None:
-        if type(interval_ms) is not int or interval_ms <= 0:
-            raise ValueError("interval_ms must be a positive integer")
-        if any(right.timestamp_ms - left.timestamp_ms != interval_ms
-               for left, right in zip(candles, candles[1:])):
-            raise ValueError("candles contain missing intervals; refusing to backtest across gaps")
-
-    for index, candle in enumerate(initial_history):
-        if candle.timestamp_ms <= 0:
-            raise ValueError(f"initial_history candle {index}: timestamp must be positive")
-        prices = (candle.open, candle.high, candle.low, candle.close)
-        if any(not value.is_finite() or value <= 0 for value in prices):
-            raise ValueError(f"initial_history candle {index}: OHLC prices must be finite and positive")
-        if not candle.volume.is_finite() or candle.volume < 0:
-            raise ValueError(f"initial_history candle {index}: volume must be finite and non-negative")
-        if candle.high < max(candle.open, candle.close, candle.low):
-            raise ValueError(f"initial_history candle {index}: high is below another OHLC value")
-        if candle.low > min(candle.open, candle.close, candle.high):
-            raise ValueError(f"initial_history candle {index}: low is above another OHLC value")
-    if initial_history and initial_history[-1].timestamp_ms >= candles[0].timestamp_ms:
-        raise ValueError("initial_history must end before the first execution candle")
-    if any(right.timestamp_ms <= left.timestamp_ms for left, right in zip(initial_history, initial_history[1:])):
-        raise ValueError("initial_history must be strictly chronological")
-    if interval_ms is not None:
-        if any(
-            right.timestamp_ms - left.timestamp_ms != interval_ms
-            for left, right in zip(initial_history, initial_history[1:])
-        ):
-            raise ValueError("initial_history contains missing intervals")
-        if initial_history and (
-            candles[0].timestamp_ms - initial_history[-1].timestamp_ms != interval_ms
-        ):
-            raise ValueError("initial_history is not contiguous with execution candles")
-
+    _validate_window(candles, initial_history, interval_ms)
     cash = settings.initial_cash
     quantity = _ZERO
     entry_cash = _ZERO
@@ -212,47 +229,43 @@ def run_ohlcv_backtest(
                 cash = _ZERO
                 entry_price = fill_price
                 entry_ts = candle.timestamp_ms
-            elif not desired_long and quantity > 0:
-                fill_price = candle.open * (Decimal(1) - slip_rate)
-                gross = quantity * fill_price
-                fees = gross * fee_rate
-                cash = gross - fees
-                trades.append(OhlcvTrade(
-                    entry_timestamp_ms=entry_ts, exit_timestamp_ms=candle.timestamp_ms,
-                    quantity=quantity, entry_price=entry_price, exit_price=fill_price,
-                    fees_paid=entry_fees + fees, net_pnl=cash - entry_cash,
-                ))
-                quantity = _ZERO
-                entry_cash = _ZERO
-                entry_fees = _ZERO
+        else:
+            desired_long = False
+
+        last = index == len(candles) - 1
+        if quantity > 0 and (not desired_long or last):
+            # A normal exit fills at the open. Liquidate a remaining long at final close.
+            price = candle.close if desired_long else candle.open
+            fill_price = price * (Decimal(1) - slip_rate)
+            gross = quantity * fill_price
+            fees = gross * fee_rate
+            cash = gross - fees
+            trades.append(
+                OhlcvTrade(
+                    entry_timestamp_ms=entry_ts,
+                    exit_timestamp_ms=candle.timestamp_ms,
+                    quantity=quantity,
+                    entry_price=entry_price,
+                    exit_price=fill_price,
+                    fees_paid=entry_fees + fees,
+                    net_pnl=cash - entry_cash,
+                )
+            )
+            quantity = _ZERO
 
         equity = cash + quantity * candle.close
         curve.append((candle.timestamp_ms, equity))
         peak = max(peak, equity)
-        if peak > 0:
-            max_drawdown = max(max_drawdown, (peak - equity) / peak)
-
-    if quantity > 0:
-        last = candles[-1]
-        fill_price = last.close * (Decimal(1) - slip_rate)
-        gross = quantity * fill_price
-        fees = gross * fee_rate
-        cash = gross - fees
-        trades.append(OhlcvTrade(
-            entry_timestamp_ms=entry_ts, exit_timestamp_ms=last.timestamp_ms,
-            quantity=quantity, entry_price=entry_price, exit_price=fill_price,
-            fees_paid=entry_fees + fees, net_pnl=cash - entry_cash,
-        ))
-        curve[-1] = (last.timestamp_ms, cash)
-        peak = max(peak, cash)
-        if peak > 0:
-            max_drawdown = max(max_drawdown, (peak - cash) / peak)
+        max_drawdown = max(max_drawdown, (peak - equity) / peak)
 
     final_equity = cash
     return OhlcvBacktestResult(
-        initial_cash=settings.initial_cash, final_equity=final_equity,
+        initial_cash=settings.initial_cash,
+        final_equity=final_equity,
         net_return=(final_equity - settings.initial_cash) / settings.initial_cash,
-        max_drawdown=max_drawdown, trades=tuple(trades), equity_curve=tuple(curve),
+        max_drawdown=max_drawdown,
+        trades=tuple(trades),
+        equity_curve=tuple(curve),
     )
 
 
@@ -268,4 +281,6 @@ def run_ohlcv_dataset_backtest(
             f"dataset contains {len(dataset.missing_intervals)} missing intervals; "
             "repair or explicitly segment the data before backtesting"
         )
-    return run_ohlcv_backtest(dataset.candles, signal, config=config, interval_ms=dataset.interval_ms)
+    return run_ohlcv_backtest(
+        dataset.candles, signal, config=config, interval_ms=dataset.interval_ms
+    )

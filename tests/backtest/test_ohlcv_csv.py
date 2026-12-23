@@ -1,4 +1,5 @@
 """Contracts for strict historical OHLCV CSV ingestion."""
+
 from __future__ import annotations
 
 from io import StringIO
@@ -11,7 +12,9 @@ HEADER = "timestamp,open,high,low,close,volume\n"
 
 
 def test_reads_epoch_seconds_and_reports_missing_intervals() -> None:
-    source = StringIO(HEADER + "1735689600,100,105,99,103,12.5\n" + "1735689720,103,108,102,107,8\n")
+    source = StringIO(
+        HEADER + "1735689600,100,105,99,103,12.5\n" + "1735689720,103,108,102,107,8\n"
+    )
     dataset = read_ohlcv_csv(source, interval_seconds=60)
     assert len(dataset.candles) == 2
     assert dataset.candles[0].timestamp_ms == 1_735_689_600_000
@@ -76,4 +79,6 @@ def test_rejects_binance_rows_with_wrong_field_count(field_count: int) -> None:
     fields = ["1735689600000", "100", "105", "99", "103", "12.5"]
     fields.extend(["0"] * max(0, field_count - len(fields)))
     with pytest.raises(ValueError, match="exactly 12 fields"):
-        read_binance_klines_csv(StringIO(",".join(fields[:field_count]) + "\n"), interval_seconds=60)
+        read_binance_klines_csv(
+            StringIO(",".join(fields[:field_count]) + "\n"), interval_seconds=60
+        )

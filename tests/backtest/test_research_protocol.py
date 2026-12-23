@@ -17,8 +17,11 @@ def make_candles(count: int = 20) -> list[OhlcvCandle]:
     return [
         OhlcvCandle(
             start + index * 60_000,
-            Decimal(100 + index), Decimal(100 + index), Decimal(100 + index),
-            Decimal(100 + index), Decimal("1"),
+            Decimal(100 + index),
+            Decimal(100 + index),
+            Decimal(100 + index),
+            Decimal(100 + index),
+            Decimal("1"),
         )
         for index in range(count)
     ]
@@ -40,7 +43,8 @@ def test_three_way_split_rejects_bad_inputs() -> None:
         split_train_validation_locked_test(make_candles(9))
     with pytest.raises(ValueError, match="below 1"):
         split_train_validation_locked_test(
-            make_candles(), train_fraction=Decimal("0.8"),
+            make_candles(),
+            train_fraction=Decimal("0.8"),
             validation_fraction=Decimal("0.2"),
         )
 
@@ -60,7 +64,8 @@ def test_buy_and_hold_uses_same_backtest_cost_model() -> None:
 def test_doubled_cost_stress_is_not_better_than_base() -> None:
     data = make_candles(4)
     result = run_cost_stress(
-        data, lambda history: True,
+        data,
+        lambda history: True,
         config=OhlcvBacktestConfig(fee_bps=Decimal("10"), slippage_bps=Decimal("5")),
         interval_ms=60_000,
     )
@@ -70,11 +75,17 @@ def test_doubled_cost_stress_is_not_better_than_base() -> None:
 def test_experiment_registry_appends_header_once_and_keeps_trials(tmp_path) -> None:
     path = tmp_path / "reports" / "trials.csv"
     fields = {
-        "experiment_id": "run-001", "symbol": "BTCUSDT", "timeframe": "1h",
-        "strategy": "sma", "parameters": "fast=12,slow=48",
-        "dataset_hash": "abc123", "partition": "validation",
-        "fee_bps": "10", "slippage_bps": "5",
-        "configuration_count": 3, "result_label": "failed",
+        "experiment_id": "run-001",
+        "symbol": "BTCUSDT",
+        "timeframe": "1h",
+        "strategy": "sma",
+        "parameters": "fast=12,slow=48",
+        "dataset_hash": "abc123",
+        "partition": "validation",
+        "fee_bps": "10",
+        "slippage_bps": "5",
+        "configuration_count": 3,
+        "result_label": "failed",
     }
     append_experiment_record(path, **fields)
     append_experiment_record(path, **{**fields, "experiment_id": "run-002"})

@@ -58,9 +58,7 @@ def test_risk_metrics_require_explicit_positive_annualization() -> None:
 
 def test_comparison_uses_same_range_and_doubles_costs() -> None:
     data = candles(["100", "101", "102", "103"])
-    config = OhlcvBacktestConfig(
-        fee_bps=Decimal("10"), slippage_bps=Decimal("5")
-    )
+    config = OhlcvBacktestConfig(fee_bps=Decimal("10"), slippage_bps=Decimal("5"))
     comparison = compare_with_baselines(
         data,
         lambda history: True,

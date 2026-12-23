@@ -1,9 +1,10 @@
 """Cost-aware baselines and risk metrics for offline OHLCV research."""
+
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
-from collections.abc import Sequence
 
 from pumpgrok.backtest.ohlcv_backtest import (
     OhlcvBacktestConfig,
@@ -52,9 +53,7 @@ def _returns(result: OhlcvBacktestResult) -> tuple[Decimal, ...]:
     return tuple(changes)
 
 
-def calculate_risk_metrics(
-    result: OhlcvBacktestResult, *, periods_per_year: int
-) -> RiskMetrics:
+def calculate_risk_metrics(result: OhlcvBacktestResult, *, periods_per_year: int) -> RiskMetrics:
     """Calculate Sharpe/Sortino from marked-to-market per-candle returns.
 
     The risk-free rate and Sortino minimum acceptable return are zero.
@@ -75,7 +74,7 @@ def calculate_risk_metrics(
 
     downside = tuple(min(value, _ZERO) for value in values)
     downside_deviation = (
-        sum((value ** 2 for value in downside), _ZERO) / Decimal(len(downside))
+        sum((value**2 for value in downside), _ZERO) / Decimal(len(downside))
     ).sqrt()
     sortino = (
         None
@@ -100,11 +99,11 @@ def compare_with_baselines(
     eligible next-bar open, matching the engine's signal availability.
     """
     settings = config or OhlcvBacktestConfig()
+
     def baseline_signal(history: Sequence[OhlcvCandle]) -> bool:
         return True
-    strategy_result = run_ohlcv_backtest(
-        candles, signal, config=settings, interval_ms=interval_ms
-    )
+
+    strategy_result = run_ohlcv_backtest(candles, signal, config=settings, interval_ms=interval_ms)
     baseline_result = run_ohlcv_backtest(
         candles, baseline_signal, config=settings, interval_ms=interval_ms
     )
@@ -120,9 +119,7 @@ def compare_with_baselines(
         strategy=strategy_result,
         buy_and_hold=baseline_result,
         doubled_costs=stress_result,
-        strategy_risk=calculate_risk_metrics(
-            strategy_result, periods_per_year=periods_per_year
-        ),
+        strategy_risk=calculate_risk_metrics(strategy_result, periods_per_year=periods_per_year),
         buy_and_hold_risk=calculate_risk_metrics(
             baseline_result, periods_per_year=periods_per_year
         ),
