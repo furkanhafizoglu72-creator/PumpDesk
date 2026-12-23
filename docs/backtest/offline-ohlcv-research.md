@@ -55,6 +55,7 @@ slippage and fees.
   model market impact, funding, borrow, shorting, partial fills, or exchange
   outages.
 - A positive historical return is not evidence of future profitability.
+- Every reported metric must be interpreted together with trade count, exposure, drawdown, and the exact fee/slippage assumptions; do not select parameters on the holdout partition.
 - This OHLCV research path is not yet integrated with PumpDesk's Solana
   Strategy/Intent runtime. Do not interpret it as validation of that runtime.
 - No live trading is enabled or introduced by this feature.
