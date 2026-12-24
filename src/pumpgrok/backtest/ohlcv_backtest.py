@@ -24,12 +24,16 @@ class OhlcvBacktestConfig:
     initial_cash: Decimal = Decimal("10000")
     fee_bps: Decimal = Decimal("10")
     slippage_bps: Decimal = Decimal("5")
+    max_drawdown_entry_limit: Decimal | None = None
 
     def __post_init__(self) -> None:
         for name in ("initial_cash", "fee_bps", "slippage_bps"):
             value = getattr(self, name)
             if not value.is_finite():
                 raise ValueError(f"{name} must be finite")
+        limit = self.max_drawdown_entry_limit
+        if limit is not None and (not limit.is_finite() or not _ZERO < limit <= Decimal(1)):
+            raise ValueError("max_drawdown_entry_limit must be in (0, 1]")
         if self.initial_cash <= 0:
             raise ValueError("initial_cash must be positive")
         if not _ZERO <= self.fee_bps < _BPS:
@@ -223,6 +227,10 @@ def run_ohlcv_backtest(
             decision = signal(visible_history)
             # None means retain the current position, not exit.
             desired_long = quantity > 0 if decision is None else bool(decision)
+            # Historical equity only; a breached limit blocks new entries, never exits.
+            if quantity == 0 and settings.max_drawdown_entry_limit is not None:
+                if max_drawdown >= settings.max_drawdown_entry_limit:
+                    desired_long = False
             if desired_long and quantity == 0:
                 fill_price = candle.open * (Decimal(1) + slip_rate)
                 quantity = cash / (fill_price * (Decimal(1) + fee_rate))
