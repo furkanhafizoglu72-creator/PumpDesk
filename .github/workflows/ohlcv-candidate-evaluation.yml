@@ -5,6 +5,8 @@ on:
       - bot-00-chief/ohlcv-report
     paths:
       - '.github/workflows/ohlcv-candidate-evaluation.yml'
+      - 'src/pumpgrok/backtest/**'
+      - 'scripts/run_ohlcv_backtest.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,6 +39,7 @@ jobs:
                       writer.writerows(csv.reader(source))
           PY
       - run: |
+          set -euo pipefail
           for strategy in sma filtered-trend persistent-trend; do
             uv run --no-sync python scripts/run_ohlcv_backtest.py combined.csv --interval-seconds 3600 --strategy "$strategy" --initial-cash 80 --fee-bps 10 --slippage-bps 5 --output "reports/${{ matrix.symbol }}-$strategy.json"
           done
