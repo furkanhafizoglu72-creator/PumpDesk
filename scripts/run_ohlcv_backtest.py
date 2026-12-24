@@ -66,9 +66,9 @@ def build_signal(strategy: str, fast_window: int, slow_window: int, threshold_bp
         # for validation/warm-up only and no holdout data is used to tune it.
         _ = train
 
-        def signal(history: Sequence[OhlcvCandle]) -> bool:
+        def signal(history: Sequence[OhlcvCandle]) -> bool | None:
             closes = [c.close for c in history[-max(slow_window, 15):]]
-            if strategy == "filtered-trend":
+            if strategy in ("filtered-trend", "persistent-trend"):
                 if len(closes) < max(slow_window, 15):
                     return False
 
@@ -89,8 +89,17 @@ def build_signal(strategy: str, fast_window: int, slow_window: int, threshold_bp
                     abs(b / a - 1)
                     for a, b in zip(closes[-15:-1], closes[-14:], strict=True)
                 ) / Decimal(14)
+                bullish = ema(closes, fast_window) > ema(closes, slow_window)
+                if strategy == "persistent-trend":
+                    if not bullish or rsi < Decimal(40):
+                        return False
+                    volumes = [c.volume for c in history[-21:-1]]
+                    volume_ok = len(volumes) == 20 and sum(volumes) > 0 and history[-1].volume >= sum(volumes) / Decimal(20)
+                    if Decimal(50) <= rsi <= Decimal(75) and volatility <= Decimal("0.03") and volume_ok:
+                        return True
+                    return None
                 return (
-                    ema(closes, fast_window) > ema(closes, slow_window)
+                    bullish
                     and Decimal(50) <= rsi <= Decimal(75)
                     and volatility <= Decimal("0.03")
                 )
@@ -120,7 +129,7 @@ def main() -> int:
     parser.add_argument("csv", type=Path)
     parser.add_argument("--interval-seconds", type=int, required=True)
     parser.add_argument("--format", choices=("standard", "binance"), default="binance")
-    parser.add_argument("--strategy", choices=("sma", "mean-reversion", "filtered-trend"), default="sma")
+    parser.add_argument("--strategy", choices=("sma", "mean-reversion", "filtered-trend", "persistent-trend"), default="sma")
     parser.add_argument("--fast-window", type=int, default=12)
     parser.add_argument("--slow-window", type=int, default=48)
     parser.add_argument("--threshold-bps", type=int, default=150)
