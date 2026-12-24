@@ -1,0 +1,46 @@
+name: Offline candidate evaluation
+on:
+  push:
+    branches:
+      - bot-00-chief/ohlcv-report
+    paths:
+      - '.github/workflows/ohlcv-candidate-evaluation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        symbol: [BTCUSDT, ETHUSDT, SOLUSDT]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install uv
+      - run: uv sync --locked
+      - run: |
+          uv run --no-sync python scripts/download_binance_klines.py --symbols ${{ matrix.symbol }} --interval 1h --start-month 2024-04 --end-month 2024-12 --output data/ohlcv
+          python - <<'PY'
+          from pathlib import Path
+          import csv
+          files = sorted(Path("data/ohlcv").rglob("*.csv"))
+          assert len(files) == 9, files
+          with open("combined.csv", "w", newline="") as out:
+              writer = csv.writer(out)
+              for file in files:
+                  with file.open(newline="") as source:
+                      writer.writerows(csv.reader(source))
+          PY
+      - run: |
+          for strategy in sma filtered-trend; do
+            uv run --no-sync python scripts/run_ohlcv_backtest.py combined.csv --interval-seconds 3600 --strategy "$strategy" --initial-cash 80 --fee-bps 10 --slippage-bps 5 --output "reports/${{ matrix.symbol }}-$strategy.json"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ matrix.symbol }}
+          path: reports/
