@@ -136,6 +136,7 @@ def main() -> int:
     parser.add_argument("--initial-cash", type=Decimal, default=Decimal("10000"))
     parser.add_argument("--fee-bps", type=Decimal, default=Decimal("10"))
     parser.add_argument("--slippage-bps", type=Decimal, default=Decimal("5"))
+    parser.add_argument("--max-drawdown-entry-limit", type=Decimal, default=None)
     parser.add_argument("--output", type=Path, default=Path("ohlcv-holdout-report.json"))
     args = parser.parse_args()
 
@@ -146,9 +147,9 @@ def main() -> int:
             f"Refusing gapped dataset: {len(dataset.missing_intervals)} missing intervals"
         )
     factory = build_signal(args.strategy, args.fast_window, args.slow_window, args.threshold_bps)
-    settings = OhlcvBacktestConfig(args.initial_cash, args.fee_bps, args.slippage_bps)
+    settings = OhlcvBacktestConfig(args.initial_cash, args.fee_bps, args.slippage_bps, args.max_drawdown_entry_limit)
     stress_settings = OhlcvBacktestConfig(
-        args.initial_cash, 2 * args.fee_bps, 2 * args.slippage_bps
+        args.initial_cash, 2 * args.fee_bps, 2 * args.slippage_bps, args.max_drawdown_entry_limit
     )
     result = run_ohlcv_holdout_backtest(
         dataset.candles, factory, config=settings, interval_ms=dataset.interval_ms
@@ -157,7 +158,7 @@ def main() -> int:
     baseline = run_ohlcv_backtest(
         split.holdout,
         lambda history: True,
-        config=settings,
+        config=OhlcvBacktestConfig(args.initial_cash, args.fee_bps, args.slippage_bps),
         initial_history=split.train,
         interval_ms=dataset.interval_ms,
     )
@@ -175,6 +176,7 @@ def main() -> int:
             "fast_window": args.fast_window,
             "slow_window": args.slow_window,
             "threshold_bps": args.threshold_bps,
+            "max_drawdown_entry_limit": str(args.max_drawdown_entry_limit) if args.max_drawdown_entry_limit is not None else None,
         },
         "data": {
             "file": str(args.csv),
