@@ -146,16 +146,7 @@ def run_ohlcv_holdout_backtest(
 
 
 def _validate_prices(candles: Sequence[OhlcvCandle], prefix: str = "") -> None:
-    day = None
-    day_start_equity = settings.initial_cash
-    daily_block = False
-    previous_equity = settings.initial_cash
     for index, candle in enumerate(candles):
-        utc_day = candle.timestamp_ms // 86400000
-        if utc_day != day:
-            day = utc_day
-            day_start_equity = previous_equity
-            daily_block = False
         if candle.timestamp_ms <= 0:
             raise ValueError(f"{prefix}candle {index}: timestamp must be positive")
         prices = (candle.open, candle.high, candle.low, candle.close)
@@ -236,7 +227,16 @@ def run_ohlcv_backtest(
     fee_rate = settings.fee_bps / _BPS
     slip_rate = settings.slippage_bps / _BPS
 
+    day = None
+    day_start_equity = settings.initial_cash
+    daily_block = False
+    previous_equity = settings.initial_cash
     for index, candle in enumerate(candles):
+        utc_day = candle.timestamp_ms // 86400000
+        if utc_day != day:
+            day = utc_day
+            day_start_equity = previous_equity
+            daily_block = False
         if index > 0 or initial_history:
             visible_history = (*initial_history, *candles[:index])
             decision = signal(visible_history)
