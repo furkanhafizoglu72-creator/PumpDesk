@@ -1,0 +1,53 @@
+{
+  "task_id": "v4-p-ohlcv-lint",
+  "task": "Repair offline research lint and preserve pinned source digests",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/ohlcv-report",
+  "commands": [
+    {
+      "cmd": "ruff check .",
+      "exit_code": 0
+    },
+    {
+      "cmd": "ruff format --check .",
+      "exit_code": 0
+    },
+    {
+      "cmd": "python -m mypy src/",
+      "exit_code": 0
+    },
+    {
+      "cmd": "python -m mypy services/desk-signer/src",
+      "exit_code": 0
+    },
+    {
+      "cmd": "cd scripts/desk_lab && PYTHONPATH=.:v2 python -m unittest test_desk v2.test_v2",
+      "exit_code": 0
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Ruff passed with narrowly listed historical exceptions for three locked files and Turkish dotless i allowed",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Formatting passed outside the three byte-pinned files",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "Type checks passed on 359 source files",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Type checks passed on 9 signer source files",
+      "evidence_command_index": 3
+    },
+    {
+      "claim": "20 offline unit tests passed",
+      "evidence_command_index": 4
+    }
+  ],
+  "unverified": [
+    "Independent review pending. Local checkout reconstructed from prior snapshot and PR files. Full make check and hosted CI pending at commit time. No locked evaluation rerun."
+  ]
+}
