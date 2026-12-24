@@ -1,0 +1,20 @@
+{
+  "task_id":"v4-p-spot-grid",
+  "branch":"bot-00-chief/ohlcv-report",
+  "bot":"bot-00-chief",
+  "commands":[
+    {"cmd":"PYTHONPATH=src uv run --no-sync python -m unittest discover -s scripts/desk_lab","exit_code":0,"note":"13 tests"},
+    {"cmd":"PYTHONPATH=src uv run --no-sync python scripts/desk_lab/develop.py ../training ../train.json","exit_code":0,"note":"Earlier history only. Input directories are local."},
+    {"cmd":"PYTHONPATH=src uv run --no-sync python scripts/desk_lab/replay.py .. scripts/desk_lab/trials.json ../frozen.json","exit_code":0,"note":"Retrospective BTC ETH SOL check and uninterrupted replay"},
+    {"cmd":"PYTHONPATH=src uv run --no-sync python scripts/desk_lab/audit.py .. ../frozen.json > scripts/desk_lab/results.json","exit_code":0,"note":"Verified PnL, fees, cash and closed counts"},
+    {"cmd":"uv run --no-sync python scripts/desk_lab/examples.py","exit_code":0,"note":"Synthetic evidence cases only"},
+    {"cmd":"uv sync --offline --frozen --group dev","exit_code":1,"note":"Dependency cache incomplete"},
+    {"cmd":"PYTHONPATH=src uv run --no-sync python scripts/desk_lab/develop.py .. ../trial-check.json && cmp ../trial-check.json scripts/desk_lab/trials.json","exit_code":0,"note":"Extending inputs did not change development results"}
+  ],
+  "claims":[
+    {"claim":"Focused replay and veto unit tests pass.","evidence_command_index":0},
+    {"claim":"A majority of the 79 retrospective control positions were net positive but the ending balance declined.","evidence_command_index":3},
+    {"claim":"Development trials match the trimmed history run.","evidence_command_index":6}
+  ],
+  "unverified":["Independent approval is pending.","No full make check or external data integration. The offline development cache is incomplete.","No unseen forward evaluation or real execution. Input CSVs remain outside git."]
+}
