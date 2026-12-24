@@ -35,6 +35,28 @@ from pumpgrok.backtest.ohlcv_csv import (  # noqa: E402
 from pumpgrok.backtest.research_metrics import calculate_risk_metrics  # noqa: E402
 
 
+def trade_journal(run: OhlcvBacktestResult) -> list[dict]:
+    """Classify losses by accounting contribution. Fill prices include slippage."""
+    rows = []
+    for trade in run.trades:
+        gross = (trade.exit_price - trade.entry_price) * trade.quantity
+        loss_type = None
+        if trade.net_pnl < 0:
+            loss_type = "negative_before_fees" if gross < 0 else "fees_tipped_negative"
+        rows.append({
+            "entry_bar_ms": trade.entry_timestamp_ms,
+            "exit_bar_ms": trade.exit_timestamp_ms,
+            "quantity": str(trade.quantity),
+            "entry_fill": str(trade.entry_price),
+            "exit_fill": str(trade.exit_price),
+            "pnl_before_fees_after_slippage": str(gross),
+            "fees": str(trade.fees_paid),
+            "net_pnl": str(trade.net_pnl),
+            "loss_type": loss_type,
+        })
+    return rows
+
+
 def summarize(run: OhlcvBacktestResult, seconds: int) -> dict:
     periods = max(1, 31536000 // seconds)
     risk = calculate_risk_metrics(run, periods_per_year=periods)
@@ -174,6 +196,7 @@ def main() -> int:
     report = {
         "mode": "offline_holdout_research_only",
         "strategy": args.strategy,
+        "trade_journal": trade_journal(result.backtest),
         "parameters": {
             "fast_window": args.fast_window,
             "slow_window": args.slow_window,
