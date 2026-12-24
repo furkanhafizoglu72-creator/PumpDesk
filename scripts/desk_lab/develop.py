@@ -1,4 +1,5 @@
 """Run first, on history strictly before the split. No validation results here."""
+
 import json
 import sys
 from pathlib import Path
@@ -12,7 +13,9 @@ def train(directory, out):
     trials = [evaluate(data, bounds, p)[0] for p in PLANS]
     choice = max(trials, key=rank)["name"]
     with Path(out).open("x") as f:
-        json.dump(dict(from_date=START, until=SPLIT, choice=choice, trials=trials), f, indent=2)
+        json.dump(
+            {"from_date": START, "until": SPLIT, "choice": choice, "trials": trials}, f, indent=2
+        )
     return choice
 
 

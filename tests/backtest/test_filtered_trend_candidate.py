@@ -1,4 +1,5 @@
 """Offline regression tests for the fixed research candidate."""
+
 import importlib.util
 from decimal import Decimal
 from pathlib import Path

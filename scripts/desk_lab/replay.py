@@ -1,4 +1,5 @@
 """Apply only the frozen winner. A rerun is an audit, not a new holdout."""
+
 import json
 import sys
 from hashlib import sha256

@@ -54,6 +54,8 @@ src = ["src", "tests", "ci"]
 extend-exclude = ["vendor", "prompts-assembled", "var"]
 
 [tool.ruff.lint]
+# Turkish labels in synthetic examples use the dotless i.
+allowed-confusables = ["ı"]
 select = ["E", "F", "W", "I", "UP", "B", "ASYNC", "C4", "SIM", "RUF", "S", "T20", "PL", "C901", "PLR0912", "PLR0915"]
 ignore = [
     "PLR0913",  # many-argument constructors on pydantic settings models
@@ -62,6 +64,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+# Byte-pinned historical sources. See tests/backtest/test_frozen_sources.py.
+"scripts/desk_lab/spot.py" = ["PLR0911", "PLR0917", "SIM300", "E741", "C408"]
+"scripts/desk_lab/v2/engine.py" = ["PLW3301", "PLR0911", "PLR0917", "C408", "E501"]
+"scripts/desk_lab/v2/select_rule.py" = ["I001", "C408"]
 "tests/**" = ["S", "T20", "PLR"]
 "ci/**" = ["T20", "S603", "S607"]
 "scripts/**" = ["T20"]
@@ -103,6 +109,8 @@ max-branches = 12
 max-statements = 50
 
 [tool.ruff.format]
+# Formatting would invalidate the recorded SHA-256 digests in v2/lock.json.
+exclude = ["scripts/desk_lab/spot.py", "scripts/desk_lab/v2/engine.py", "scripts/desk_lab/v2/select_rule.py"]
 quote-style = "double"
 docstring-code-format = true
 
