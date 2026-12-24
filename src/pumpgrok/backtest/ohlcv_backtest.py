@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle, OhlcvDataset
 
-Signal = Callable[[Sequence[OhlcvCandle]], bool]
+Signal = Callable[[Sequence[OhlcvCandle]], bool | None]
 _ZERO = Decimal("0")
 _BPS = Decimal("10000")
 
@@ -122,8 +122,8 @@ def run_ohlcv_holdout_backtest(
         raise TypeError("fit_signal must return a callable signal")
     train_prefix = split.train
 
-    def warmed_signal(observed_history: Sequence[OhlcvCandle]) -> bool:
-        return bool(frozen_signal(observed_history))
+    def warmed_signal(observed_history: Sequence[OhlcvCandle]) -> bool | None:
+        return frozen_signal(observed_history)
 
     result = run_ohlcv_backtest(
         split.holdout,
@@ -220,7 +220,9 @@ def run_ohlcv_backtest(
     for index, candle in enumerate(candles):
         if index > 0 or initial_history:
             visible_history = (*initial_history, *candles[:index])
-            desired_long = bool(signal(visible_history))
+            decision = signal(visible_history)
+            # None means retain the current position, not exit.
+            desired_long = quantity > 0 if decision is None else bool(decision)
             if desired_long and quantity == 0:
                 fill_price = candle.open * (Decimal(1) + slip_rate)
                 quantity = cash / (fill_price * (Decimal(1) + fee_rate))
