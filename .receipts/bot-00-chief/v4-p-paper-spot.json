@@ -1,0 +1,45 @@
+{
+  "task_id": "v4-p-paper-spot",
+  "task": "Standalone public-data paper loop",
+  "bot": "bot-00-chief",
+  "branch": "bot-00-chief/ohlcv-report",
+  "commands": [
+    {
+      "cmd": "ruff check scripts/paper_spot.py tests/backtest/test_paper_spot.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "ruff format --check scripts/paper_spot.py tests/backtest/test_paper_spot.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "python -m pytest tests/backtest/test_paper_spot.py",
+      "exit_code": 0
+    },
+    {
+      "cmd": "python /tmp/desk_live/paper_spot.py --once",
+      "exit_code": 0
+    }
+  ],
+  "claims": [
+    {
+      "claim": "Lint passed",
+      "evidence_command_index": 0
+    },
+    {
+      "claim": "Format passed",
+      "evidence_command_index": 1
+    },
+    {
+      "claim": "4 synthetic tests passed",
+      "evidence_command_index": 2
+    },
+    {
+      "claim": "Public market data read and paper state saved",
+      "evidence_command_index": 3
+    }
+  ],
+  "unverified": [
+    "Independent review and full CI pending. Windows not tested. No hosted deployment. Hourly candle ranges can include minutes before entry."
+  ]
+}
