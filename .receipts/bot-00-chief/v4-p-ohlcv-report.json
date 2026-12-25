@@ -1,0 +1,33 @@
+{
+  "task_id": "v4-p-ohlcv-report",
+  "branch": "bot-00-chief/ohlcv-report",
+  "bot": "bot-00-chief",
+  "commands": [
+    {
+      "cmd": ".venv/bin/ruff check .",
+      "exit_code": 0
+    },
+    {
+      "cmd": ".venv/bin/ruff format --check .",
+      "exit_code": 0
+    },
+    {
+      "cmd": "make audit",
+      "exit_code": 0
+    },
+    {
+      "cmd": ".venv/bin/pytest tests/backtest/test_{binance*,ohlcv*,research*}.py",
+      "exit_code": 0
+    }
+  ],
+  "claims": [
+    {
+      "claim": "The targeted CLI, archive, data and research tests pass.",
+      "evidence_command_index": 3
+    }
+  ],
+  "unverified": [
+    "Independent approval pending",
+    "Full remote CI and live trading"
+  ]
+}

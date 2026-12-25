@@ -1,0 +1,19 @@
+{
+  "task_id":"v4-p-locked-spot",
+  "bot":"bot-00-chief",
+  "branch":"bot-00-chief/ohlcv-report",
+  "commands":[
+    {"cmd":"python3 scripts/desk_lab/v2/prepare.py ../new ../sealed","exit_code":0,"note":"locally staged third-party files, one source in two resolutions"},
+    {"cmd":"PYTHONPATH=src:scripts/desk_lab uv run --no-sync python scripts/desk_lab/v2/select_rule.py ../training scripts/desk_lab/v2/lock.json","exit_code":0},
+    {"cmd":"PYTHONPATH=src:scripts/desk_lab uv run --no-sync python scripts/desk_lab/v2/evaluate_locked.py .. ../sealed ../p2.json","exit_code":0},
+    {"cmd":"PYTHONPATH=src:scripts/desk_lab uv run --no-sync python scripts/desk_lab/v2/verify_results.py ../sealed ../p2.json scripts/desk_lab/v2/outcome.json","exit_code":0,"note":"P1 holding snapshots are rounded to four decimal places"},
+    {"cmd":"PYTHONPATH=src:scripts/desk_lab:scripts/desk_lab/v2 uv run --no-sync python -m unittest test_desk test_v2","exit_code":0,"note":"20 focused checks"},
+    {"cmd":"PYTHONPATH=src:scripts/desk_lab python3 scripts/desk_lab/v2/transfer.py ../sealed ../new","exit_code":0}
+  ],
+  "claims":[
+    {"claim":"P2 loses money in the fixed July to December sample.","evidence_command_index":2},
+    {"claim":"The prior model has a positive return with insufficient trade count and two small exit notionals.","evidence_command_index":3},
+    {"claim":"Focused unit checks pass.","evidence_command_index":4}
+  ],
+  "unverified":["Independent review pending. Full project suite has missing dependencies.","Historical venue execution rules, independent second price vendor and forward performance remain unverified."]
+}

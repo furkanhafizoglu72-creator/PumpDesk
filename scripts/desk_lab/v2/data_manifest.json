@@ -1,0 +1,13 @@
+{
+  "repository": "MurrayMint7/historical-crypto-data",
+  "ref": "17c0c55cbe35e0acc25507dc7f05c4cd834e714d",
+  "url_template": "https://github.com/MurrayMint7/historical-crypto-data/blob/17c0c55cbe35e0acc25507dc7f05c4cd834e714d/data/{symbol}USDT/{interval}/2026.parquet",
+  "sha256": {
+    "mBTC2026.parquet": "489c3ff2f03dad91497624a2deedf32b53fe7ef1817a971e84716cb7ece6acb2",
+    "mBTC202630m.parquet": "99b76f1be5b9ca53e015c293c9f73b352b9ddf1b19f1afba2e32db9a32876f07",
+    "mETH2026.parquet": "36432f5917b21f49a45b4ae8f660d45208f3459c0aaa1114e9bb7babd652b970",
+    "mETH202630m.parquet": "32c5f3950cd973ad139e1cacbec5e5777b0dac38e145c89411cef2723738bc06",
+    "mSOL2026.parquet": "2e6f8ec3b7db1259deaf9c843bdde90b7c5b26b9fa38bcddd7ce292853f91111",
+    "mSOL202630m.parquet": "9f25c2c84fe4473912320378765f573ed252299f2983b06e3b2975668f201a68"
+  }
+}

@@ -1,0 +1,23 @@
+name: Paper validation
+on:
+  push:
+    branches: [bot-00-chief/ohlcv-report]
+  pull_request:
+    branches: [bot-02-risk/ohlcv-validation]
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install 'uv==0.13.4'
+      - name: Run canonical checks
+        run: make check
+      - name: Verify idle Grok safety
+        run: make idle-grok

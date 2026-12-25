@@ -8,16 +8,19 @@ Example:
 Archives and SHA-256 checksum sidecars are fetched from Binance's public data
 host. ZIP members are extracted only after checksum and path validation.
 """
+
 from __future__ import annotations
 
 import argparse
 import hashlib
 import io
 import re
-import urllib.error
-import urllib.request
+import ssl
 import zipfile
 from pathlib import Path, PurePosixPath
+from urllib.request import getproxies, proxy_bypass
+
+import httpx
 
 BASE_URL = "https://data.binance.vision/data/spot/monthly/klines"
 _SYMBOL = re.compile(r"^[A-Z0-9]{5,20}$")
@@ -67,9 +70,18 @@ def expected_sha256(checksum_text: str, filename: str) -> str:
 
 
 def fetch_bytes(url: str, *, timeout: int = 60) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "PumpDesk-historical-data/1.0"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read()
+    if not url.startswith(BASE_URL + "/"):
+        raise ValueError("only Binance Spot archives are supported")
+    response = httpx.get(
+        url,
+        timeout=timeout,
+        proxy=None if proxy_bypass("data.binance.vision") else getproxies().get("https"),
+        follow_redirects=False,
+        verify=ssl.create_default_context(),
+        headers={"User-Agent": "PumpDesk-historical-data/1.0"},
+    )
+    response.raise_for_status()
+    return response.content
 
 
 def download_archive(symbol: str, interval: str, month: str, output: Path) -> Path:
@@ -100,7 +112,9 @@ def download_archive(symbol: str, interval: str, month: str, output: Path) -> Pa
                     raise ValueError(f"unsafe ZIP member path: {member.filename!r}")
             csv_members = [m for m in members if m.filename.lower().endswith(".csv")]
             if len(csv_members) != 1:
-                raise ValueError(f"expected exactly one CSV in {filename}, found {len(csv_members)}")
+                raise ValueError(
+                    f"expected exactly one CSV in {filename}, found {len(csv_members)}"
+                )
             with zf.open(csv_members[0]) as source, temporary_csv.open("wb") as target:
                 while chunk := source.read(1024 * 1024):
                     target.write(chunk)
@@ -126,8 +140,8 @@ def main() -> int:
         for month in months:
             try:
                 path = download_archive(symbol, args.interval, month, args.output)
-            except urllib.error.HTTPError as exc:
-                if exc.code == 404:
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 404:
                     print(f"SKIP (archive unavailable): {symbol} {args.interval} {month}")
                     continue
                 raise

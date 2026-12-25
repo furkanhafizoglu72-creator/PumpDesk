@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from pumpgrok.backtest.ohlcv_csv import OhlcvCandle, OhlcvDataset
 
-Signal = Callable[[Sequence[OhlcvCandle]], bool]
+Signal = Callable[[Sequence[OhlcvCandle]], bool | None]
 _ZERO = Decimal("0")
 _BPS = Decimal("10000")
 
@@ -24,12 +24,22 @@ class OhlcvBacktestConfig:
     initial_cash: Decimal = Decimal("10000")
     fee_bps: Decimal = Decimal("10")
     slippage_bps: Decimal = Decimal("5")
+    max_drawdown_entry_limit: Decimal | None = None
+    daily_loss_limit: Decimal | None = None
+    allocation_fraction: Decimal = Decimal(1)
 
     def __post_init__(self) -> None:
         for name in ("initial_cash", "fee_bps", "slippage_bps"):
             value = getattr(self, name)
             if not value.is_finite():
                 raise ValueError(f"{name} must be finite")
+        for name in ("daily_loss_limit", "allocation_fraction"):
+            value = getattr(self, name)
+            if value is not None and (not value.is_finite() or not _ZERO < value <= Decimal(1)):
+                raise ValueError(f"{name} must be in (0, 1]")
+        limit = self.max_drawdown_entry_limit
+        if limit is not None and (not limit.is_finite() or not _ZERO < limit <= Decimal(1)):
+            raise ValueError("max_drawdown_entry_limit must be in (0, 1]")
         if self.initial_cash <= 0:
             raise ValueError("initial_cash must be positive")
         if not _ZERO <= self.fee_bps < _BPS:
@@ -122,8 +132,8 @@ def run_ohlcv_holdout_backtest(
         raise TypeError("fit_signal must return a callable signal")
     train_prefix = split.train
 
-    def warmed_signal(observed_history: Sequence[OhlcvCandle]) -> bool:
-        return bool(frozen_signal(observed_history))
+    def warmed_signal(observed_history: Sequence[OhlcvCandle]) -> bool | None:
+        return frozen_signal(observed_history)
 
     result = run_ohlcv_backtest(
         split.holdout,
@@ -193,6 +203,58 @@ def _validate_history(
             raise ValueError("initial_history is not contiguous with execution candles")
 
 
+def _close_trade(
+    candle: OhlcvCandle,
+    *,
+    desired_long: bool,
+    slip_rate: Decimal,
+    fee_rate: Decimal,
+    quantity: Decimal,
+    entry_ts: int,
+    entry_price: Decimal,
+    entry_cash: Decimal,
+    entry_fees: Decimal,
+) -> tuple[Decimal, OhlcvTrade]:
+    # A normal exit fills at the open. Liquidate a remaining long at final close.
+    price = candle.close if desired_long else candle.open
+    fill_price = price * (Decimal(1) - slip_rate)
+    gross = quantity * fill_price
+    fees = gross * fee_rate
+    proceeds = gross - fees
+    return proceeds, (
+        OhlcvTrade(
+            entry_timestamp_ms=entry_ts,
+            exit_timestamp_ms=candle.timestamp_ms,
+            quantity=quantity,
+            entry_price=entry_price,
+            exit_price=fill_price,
+            fees_paid=entry_fees + fees,
+            net_pnl=proceeds - entry_cash,
+        )
+    )
+
+
+def _desired_long(
+    decision: bool | None,
+    quantity: Decimal,
+    settings: OhlcvBacktestConfig,
+    max_drawdown: Decimal,
+    daily_block: bool,
+) -> bool:
+    # None means retain the current position, not exit.
+    desired_long = quantity > 0 if decision is None else bool(decision)
+    # Historical equity only; a breached limit blocks new entries, never exits.
+    if (
+        quantity == 0
+        and settings.max_drawdown_entry_limit is not None
+        and max_drawdown >= settings.max_drawdown_entry_limit
+    ):
+        desired_long = False
+    if quantity == 0 and daily_block:
+        desired_long = False
+    return desired_long
+
+
 def run_ohlcv_backtest(
     candles: Sequence[OhlcvCandle],
     signal: Signal,
@@ -217,16 +279,27 @@ def run_ohlcv_backtest(
     fee_rate = settings.fee_bps / _BPS
     slip_rate = settings.slippage_bps / _BPS
 
+    day = None
+    day_start_equity = settings.initial_cash
+    daily_block = False
+    previous_equity = settings.initial_cash
     for index, candle in enumerate(candles):
+        utc_day = candle.timestamp_ms // 86400000
+        if utc_day != day:
+            day = utc_day
+            day_start_equity = previous_equity
+            daily_block = False
         if index > 0 or initial_history:
             visible_history = (*initial_history, *candles[:index])
-            desired_long = bool(signal(visible_history))
+            desired_long = _desired_long(
+                signal(visible_history), quantity, settings, max_drawdown, daily_block
+            )
             if desired_long and quantity == 0:
                 fill_price = candle.open * (Decimal(1) + slip_rate)
-                quantity = cash / (fill_price * (Decimal(1) + fee_rate))
+                entry_cash = cash * settings.allocation_fraction
+                quantity = entry_cash / (fill_price * (Decimal(1) + fee_rate))
                 entry_fees = quantity * fill_price * fee_rate
-                entry_cash = cash
-                cash = _ZERO
+                cash -= entry_cash
                 entry_price = fill_price
                 entry_ts = candle.timestamp_ms
         else:
@@ -234,35 +307,37 @@ def run_ohlcv_backtest(
 
         last = index == len(candles) - 1
         if quantity > 0 and (not desired_long or last):
-            # A normal exit fills at the open. Liquidate a remaining long at final close.
-            price = candle.close if desired_long else candle.open
-            fill_price = price * (Decimal(1) - slip_rate)
-            gross = quantity * fill_price
-            fees = gross * fee_rate
-            cash = gross - fees
-            trades.append(
-                OhlcvTrade(
-                    entry_timestamp_ms=entry_ts,
-                    exit_timestamp_ms=candle.timestamp_ms,
-                    quantity=quantity,
-                    entry_price=entry_price,
-                    exit_price=fill_price,
-                    fees_paid=entry_fees + fees,
-                    net_pnl=cash - entry_cash,
-                )
+            proceeds, trade = _close_trade(
+                candle,
+                desired_long=desired_long,
+                slip_rate=slip_rate,
+                fee_rate=fee_rate,
+                quantity=quantity,
+                entry_ts=entry_ts,
+                entry_price=entry_price,
+                entry_cash=entry_cash,
+                entry_fees=entry_fees,
             )
+            cash += proceeds
+            trades.append(trade)
             quantity = _ZERO
 
         equity = cash + quantity * candle.close
+        previous_equity = equity
+        if (
+            settings.daily_loss_limit is not None
+            and day_start_equity > 0
+            and equity <= day_start_equity * (Decimal(1) - settings.daily_loss_limit)
+        ):
+            daily_block = True
         curve.append((candle.timestamp_ms, equity))
         peak = max(peak, equity)
         max_drawdown = max(max_drawdown, (peak - equity) / peak)
 
-    final_equity = cash
     return OhlcvBacktestResult(
         initial_cash=settings.initial_cash,
-        final_equity=final_equity,
-        net_return=(final_equity - settings.initial_cash) / settings.initial_cash,
+        final_equity=cash,
+        net_return=(cash - settings.initial_cash) / settings.initial_cash,
         max_drawdown=max_drawdown,
         trades=tuple(trades),
         equity_curve=tuple(curve),
