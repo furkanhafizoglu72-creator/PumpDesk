@@ -37,14 +37,14 @@ def test_restart_and_stop():
     saved = json.loads(json.dumps(state))
     bot.advance(saved, T * bot.HOUR, *market(T))
     assert saved == state
-    bars, info = market(T + 1)
+    bars, info = market(T + 2)
     bars["BTC"][-2][2:4] = [160, 80]
-    bot.advance(saved, (T + 1) * bot.HOUR, bars, info)
+    bot.advance(saved, (T + 2) * bot.HOUR, bars, info)
     assert not saved["lots"]
     assert saved["log"][-1][2] == "Stop"
     assert saved["cash"] == pytest.approx(80 + sum(x[-1] for x in saved["log"][3:]))
     assert saved["cash"] < 77
-    assert saved["next"]["BTC"] == T + 25
+    assert saved["next"]["BTC"] == T + 26
 
 
 def test_limits():
@@ -71,8 +71,18 @@ def test_stale_and_late():
 def test_exit_at_target():
     s = bot.fresh()
     bot.advance(s, T * bot.HOUR, *market(T))
-    bars, info = market(T + 1)
+    bars, info = market(T + 2)
     bars["SOL"][-2][2] = 140
-    bot.advance(s, (T + 1) * bot.HOUR, bars, info)
+    bot.advance(s, (T + 2) * bot.HOUR, bars, info)
     assert s["log"][-1][2] == "Hedef"
     assert 80 < s["cash"] < 82
+
+
+def test_entry_hour_range_cannot_trigger_exit():
+    state = bot.fresh()
+    bot.advance(state, T * bot.HOUR + 60000, *market(T))
+    bars, info = market(T + 1)
+    bars["BTC"][-2][2:4] = [160, 80]
+    bot.advance(state, (T + 1) * bot.HOUR, bars, info)
+    assert len(state["lots"]) == 3
+    assert len(state["log"]) == 3
