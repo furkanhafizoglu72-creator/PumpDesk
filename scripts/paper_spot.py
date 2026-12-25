@@ -101,8 +101,10 @@ def equity(state, prices):
 
 def close_price(p, row, hour):
     o, hi, low = map(float, row[1:4])
-    if hour == p["hour"]:
-        o = p["stop"] / 0.90
+    # The entry may occur after the candle opened. Its earlier range
+    # cannot establish a post-entry stop or target execution.
+    if hour <= p["hour"]:
+        return None
     if o <= p["stop"]:
         return o, "Boşluk"
     if o >= p["target"]:
